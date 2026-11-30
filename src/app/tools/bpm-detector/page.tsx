@@ -115,7 +115,7 @@ export default function BpmDetectorPage() {
             Next to the BPM you get the half- or double-time reading and the
             track&apos;s key in Camelot notation, so you can check whether it
             mixes with the next record. For a closer look at the key, open the{" "}
-            <Link href="/tools/key-analyzer">key finder</Link>.
+            <Link href="/tools/key-analyzer">song key finder</Link>.
           </p>
 
           <h2>Find the BPM of a Song Playing on a Speaker</h2>
