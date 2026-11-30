@@ -31,6 +31,11 @@ export const metadata: Metadata = {
 
 const faqs = [
   {
+    question: "How do I find the key of a song?",
+    answer:
+      "Drop the song's audio file (MP3, WAV, FLAC, AAC, OGG or M4A) on the key finder. It reads the main section of the track in your browser and shows the key, the Camelot code and the BPM within a few seconds. If the confidence is low, play the suggested tonic note over the track and check that it sounds like home.",
+  },
+  {
     question: "What audio formats does the key finder support?",
     answer:
       "The tool supports MP3, WAV, FLAC, AAC, OGG, and M4A files. If your browser can play it, the key finder can analyze it - audio decoding is handled by the browser's native Web Audio API.",

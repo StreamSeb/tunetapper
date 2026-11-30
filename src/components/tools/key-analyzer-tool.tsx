@@ -449,6 +449,52 @@ export function KeyAnalyzerTool({
           long DJ mixes work too; the analysis reads up to two minutes from the
           main part of the track, which is ample for a reliable reading.
         </p>
+        <h2>How to Find the Key of a Song</h2>
+        <ol>
+          <li>
+            <strong>Get the track as a file.</strong> An MP3 you bought, a
+            download from Bandcamp or Beatport, a bounce from your DAW or a
+            voice memo of a rehearsal all work. Streaming audio from Spotify
+            or YouTube can&apos;t be read by a web page.
+          </li>
+          <li>
+            <strong>Drop it on the box above.</strong> The key finder decodes
+            it on your device and reads the main section of the track.
+          </li>
+          <li>
+            <strong>Read the key and Camelot code.</strong> You get the key
+            (for example A minor), its Camelot code (8A), a confidence score
+            and the tempo.
+          </li>
+          <li>
+            <strong>Check it by ear if confidence is low.</strong> Play the
+            tonic note over the track on a keyboard or a piano app. If it
+            sounds like home, the key is right; if the relative major or minor
+            fits better, use that instead.
+          </li>
+        </ol>
+        <h2>A Song Key Finder for Every Kind of Musician</h2>
+        <p>Knowing the key of a song is useful well beyond DJing:</p>
+        <ul>
+          <li>
+            <strong>DJs</strong> use the Camelot code to pick the next track
+            for a harmonic mix, or sort a whole folder at once with the{" "}
+            <Link href="/tools/set-planner">DJ set planner</Link>.
+          </li>
+          <li>
+            <strong>Producers and remixers</strong> check the key of a sample
+            or an acapella before building chords and a bassline under it.
+          </li>
+          <li>
+            <strong>Singers</strong> find the original key of a cover and
+            decide how far to transpose it to suit their range.
+          </li>
+          <li>
+            <strong>Guitarists, pianists and bands</strong> find the key of a
+            song they are learning by ear, so they know which scale and chords
+            to start from.
+          </li>
+        </ul>
         <h2>Song Key Detector: How It Works</h2>
         <p>
           TuneTapper&apos;s key finder analyzes your audio file directly in your
