@@ -127,36 +127,36 @@ export default function CamelotHubPage() {
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-lg p-4 border bg-key-green-bg text-key-green border-key-green-border">
-              <h4 className="font-semibold">
+              <h3 className="font-semibold" style={{ fontFamily: "inherit", letterSpacing: "normal" }}>
                 Same Number
-              </h4>
+              </h3>
               <p className="text-sm mt-1">
                 e.g., 8A → 8A or 8A → 8B. Perfect harmonic match or relative
                 major/minor switch.
               </p>
             </div>
             <div className="rounded-lg p-4 border bg-key-blue-bg text-key-blue border-key-blue-border">
-              <h4 className="font-semibold">
+              <h3 className="font-semibold" style={{ fontFamily: "inherit", letterSpacing: "normal" }}>
                 +1 or -1
-              </h4>
+              </h3>
               <p className="text-sm mt-1">
                 e.g., 8A → 9A or 8A → 7A. Smooth energy transition, classic DJ
                 move.
               </p>
             </div>
             <div className="rounded-lg p-4 border bg-key-purple-bg text-key-purple border-key-purple-border">
-              <h4 className="font-semibold">
+              <h3 className="font-semibold" style={{ fontFamily: "inherit", letterSpacing: "normal" }}>
                 A ↔ B Switch
-              </h4>
+              </h3>
               <p className="text-sm mt-1">
                 e.g., 8A → 8B. Change mood between minor and major while keeping
                 tonal center.
               </p>
             </div>
             <div className="rounded-lg p-4 border bg-key-orange-bg text-key-orange border-key-orange-border">
-              <h4 className="font-semibold">
+              <h3 className="font-semibold" style={{ fontFamily: "inherit", letterSpacing: "normal" }}>
                 +2 Energy Boost
-              </h4>
+              </h3>
               <p className="text-sm mt-1">
                 e.g., 8A → 10A. More dramatic but still musically coherent
                 transition.
