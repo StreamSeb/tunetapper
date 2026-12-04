@@ -288,3 +288,8 @@ h1, h2, h3 {
   color: var(--muted-foreground);
   margin-bottom: 1.5rem;
 }
+
+/* Stored cookie choice: hide the server-rendered banner before hydration */
+html[data-consent] .cookie-banner {
+  display: none;
+}

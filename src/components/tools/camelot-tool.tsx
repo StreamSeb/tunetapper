@@ -103,7 +103,7 @@ export function CamelotTool({ faqs }: { faqs?: { question: string; answer: strin
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Select value={selectedKey} onValueChange={setSelectedKey}>
-                <SelectTrigger className="text-lg h-12">
+                <SelectTrigger className="text-lg h-12" aria-label="Camelot key">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
