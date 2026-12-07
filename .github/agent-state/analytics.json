@@ -1,267 +1,251 @@
 {
-  "capturedAt": "2026-11-30T21:07:17.766Z",
-  "windowStart": "2026-10-30",
-  "windowEnd": "2026-11-27",
+  "capturedAt": "2026-12-07T21:40:03.682Z",
+  "windowStart": "2026-11-06",
+  "windowEnd": "2026-12-04",
   "ga4": {
-    "sessions": 82,
-    "users": 51,
-    "pageviews": 199,
-    "bounceRate": 0.3048780487804878,
+    "sessions": 79,
+    "users": 50,
+    "pageviews": 156,
+    "bounceRate": 0.34177215189873417,
     "topPages": [
       {
         "path": "/tools/set-planner",
-        "sessions": 39
-      },
-      {
-        "path": "/tools/bpm-detector",
-        "sessions": 25
-      },
-      {
-        "path": "/tools/key-analyzer",
-        "sessions": 8
+        "sessions": 33
       },
       {
         "path": "/",
-        "sessions": 6
+        "sessions": 13
+      },
+      {
+        "path": "/tools/bpm-detector",
+        "sessions": 13
+      },
+      {
+        "path": "/tools/key-analyzer",
+        "sessions": 9
       },
       {
         "path": "/tools/camelot",
-        "sessions": 4
+        "sessions": 7
       },
       {
-        "path": "/tools/studio-builder",
+        "path": "/tools/bars-to-time",
         "sessions": 3
       },
       {
-        "path": "/camelot/3a",
-        "sessions": 1
-      },
-      {
-        "path": "/camelot/5a",
-        "sessions": 1
-      },
-      {
-        "path": "/guides/key-detection-software",
-        "sessions": 1
-      },
-      {
-        "path": "/guides/tap-tempo-guide",
-        "sessions": 1
-      },
-      {
-        "path": "/tools",
-        "sessions": 1
-      },
-      {
-        "path": "/tools/bpm-transition",
-        "sessions": 1
+        "path": "/tools/bpm-delay",
+        "sessions": 2
       },
       {
         "path": "/tools/rhythm-game",
+        "sessions": 2
+      },
+      {
+        "path": "/camelot/1a",
         "sessions": 1
       },
       {
-        "path": "/tools/tap-tempo",
+        "path": "/tools/studio-builder",
         "sessions": 1
       }
     ]
   },
   "gsc": {
-    "impressions": 50793,
-    "clicks": 458,
-    "ctr": 0.009016990530191168,
-    "position": 8.051680349654479,
+    "impressions": 59193,
+    "clicks": 514,
+    "ctr": 0.00868345919280996,
+    "position": 8.423175037588905,
     "topPages": [
       {
         "page": "https://tunetapper.com/tools/bpm-detector",
-        "impressions": 1397,
-        "clicks": 180,
-        "ctr": 0.12884753042233357,
-        "position": 6.133858267716535
+        "impressions": 1691,
+        "clicks": 168,
+        "ctr": 0.09934949733885275,
+        "position": 8.461856889414548
       },
       {
         "page": "https://tunetapper.com/tools/key-analyzer",
-        "impressions": 9008,
-        "clicks": 96,
-        "ctr": 0.010657193605683837,
-        "position": 10.562277975133215
+        "impressions": 10202,
+        "clicks": 108,
+        "ctr": 0.010586159576553617,
+        "position": 10.906194863752205
       },
       {
         "page": "https://tunetapper.com/tools/camelot",
-        "impressions": 13766,
-        "clicks": 65,
-        "ctr": 0.004721778294348395,
-        "position": 7.492009298271102
+        "impressions": 16777,
+        "clicks": 72,
+        "ctr": 0.004291589676342612,
+        "position": 7.30696787268284
       },
       {
         "page": "https://tunetapper.com/",
-        "impressions": 279,
-        "clicks": 22,
-        "ctr": 0.07885304659498207,
-        "position": 11.849462365591398
-      },
-      {
-        "page": "https://tunetapper.com/tools/rhythm-game",
-        "impressions": 183,
-        "clicks": 19,
-        "ctr": 0.10382513661202186,
-        "position": 8.912568306010929
+        "impressions": 392,
+        "clicks": 43,
+        "ctr": 0.1096938775510204,
+        "position": 14.642857142857142
       },
       {
         "page": "https://tunetapper.com/tools/bars-to-time",
-        "impressions": 11117,
-        "clicks": 14,
-        "ctr": 0.0012593325537465143,
-        "position": 6.403436178825222
+        "impressions": 12380,
+        "clicks": 21,
+        "ctr": 0.0016962843295638126,
+        "position": 6.6290791599353796
       },
       {
-        "page": "https://tunetapper.com/tools/bpm-transition",
-        "impressions": 437,
-        "clicks": 12,
-        "ctr": 0.02745995423340961,
-        "position": 5.869565217391305
-      },
-      {
-        "page": "https://tunetapper.com/tools/bpm-delay",
-        "impressions": 1892,
-        "clicks": 9,
-        "ctr": 0.0047568710359408035,
-        "position": 8.280126849894291
-      },
-      {
-        "page": "https://tunetapper.com/bars",
-        "impressions": 4707,
-        "clicks": 6,
-        "ctr": 0.0012746972594008922,
-        "position": 6.6978967495219885
+        "page": "https://tunetapper.com/tools/rhythm-game",
+        "impressions": 250,
+        "clicks": 20,
+        "ctr": 0.08,
+        "position": 10.848
       },
       {
         "page": "https://tunetapper.com/tools/set-planner",
-        "impressions": 55,
-        "clicks": 5,
-        "ctr": 0.09090909090909091,
-        "position": 5.072727272727272
+        "impressions": 170,
+        "clicks": 16,
+        "ctr": 0.09411764705882353,
+        "position": 6.4411764705882355
       },
       {
-        "page": "https://tunetapper.com/camelot/11a",
-        "impressions": 1385,
-        "clicks": 4,
-        "ctr": 0.002888086642599278,
-        "position": 6.3740072202166065
+        "page": "https://tunetapper.com/tools/bpm-transition",
+        "impressions": 533,
+        "clicks": 13,
+        "ctr": 0.024390243902439025,
+        "position": 6.112570356472795
       },
       {
-        "page": "https://tunetapper.com/camelot/3a",
-        "impressions": 867,
-        "clicks": 4,
-        "ctr": 0.00461361014994233,
-        "position": 6.772779700115341
+        "page": "https://tunetapper.com/tools/bpm-delay",
+        "impressions": 2186,
+        "clicks": 12,
+        "ctr": 0.0054894784995425435,
+        "position": 8.644098810612991
+      },
+      {
+        "page": "https://tunetapper.com/bars",
+        "impressions": 5134,
+        "clicks": 7,
+        "ctr": 0.0013634592910011687,
+        "position": 6.734320218153487
       },
       {
         "page": "https://tunetapper.com/tools/studio-builder",
-        "impressions": 33,
-        "clicks": 4,
-        "ctr": 0.12121212121212122,
-        "position": 5.424242424242424
+        "impressions": 47,
+        "clicks": 7,
+        "ctr": 0.14893617021276595,
+        "position": 5.468085106382978
       },
       {
         "page": "https://tunetapper.com/tools/tap-tempo",
-        "impressions": 461,
-        "clicks": 4,
-        "ctr": 0.008676789587852495,
-        "position": 22.724511930585685
+        "impressions": 582,
+        "clicks": 6,
+        "ctr": 0.010309278350515464,
+        "position": 19.285223367697593
       },
       {
-        "page": "https://tunetapper.com/guides/bpm-genres",
-        "impressions": 798,
+        "page": "https://tunetapper.com/camelot/3a",
+        "impressions": 1011,
+        "clicks": 4,
+        "ctr": 0.003956478733926805,
+        "position": 6.659742828882295
+      },
+      {
+        "page": "https://tunetapper.com/camelot/11a",
+        "impressions": 1452,
         "clicks": 3,
-        "ctr": 0.0037593984962406013,
-        "position": 9.102756892230577
+        "ctr": 0.002066115702479339,
+        "position": 6.369146005509642
       },
       {
         "page": "https://tunetapper.com/camelot/4b",
-        "impressions": 584,
-        "clicks": 2,
-        "ctr": 0.003424657534246575,
-        "position": 6.866438356164384
+        "impressions": 640,
+        "clicks": 3,
+        "ctr": 0.0046875,
+        "position": 6.765625
       },
       {
-        "page": "https://tunetapper.com/guides/delay-times-explained",
-        "impressions": 226,
-        "clicks": 2,
-        "ctr": 0.008849557522123894,
-        "position": 9.969026548672566
+        "page": "https://tunetapper.com/guides/bpm-genres",
+        "impressions": 1223,
+        "clicks": 3,
+        "ctr": 0.0024529844644317253,
+        "position": 10.347506132461161
       },
       {
         "page": "https://tunetapper.com/tools/embed",
-        "impressions": 25,
+        "impressions": 32,
         "clicks": 2,
-        "ctr": 0.08,
-        "position": 3.56
+        "ctr": 0.0625,
+        "position": 6.40625
       },
       {
         "page": "https://tunetapper.com/bpm",
-        "impressions": 68,
+        "impressions": 132,
         "clicks": 1,
-        "ctr": 0.014705882352941176,
-        "position": 7.779411764705882
+        "ctr": 0.007575757575757576,
+        "position": 11.43939393939394
       },
       {
         "page": "https://tunetapper.com/camelot",
-        "impressions": 347,
+        "impressions": 418,
         "clicks": 1,
-        "ctr": 0.002881844380403458,
-        "position": 14.12391930835735
+        "ctr": 0.0023923444976076554,
+        "position": 17.885167464114833
+      },
+      {
+        "page": "https://tunetapper.com/camelot/12b",
+        "impressions": 824,
+        "clicks": 1,
+        "ctr": 0.0012135922330097086,
+        "position": 6.993932038834951
       }
     ],
     "topQueries": [
       {
         "query": "tunetapper",
-        "impressions": 9,
-        "clicks": 8,
-        "ctr": 0.8888888888888888,
+        "impressions": 25,
+        "clicks": 20,
+        "ctr": 0.8,
         "position": 1
       },
       {
         "query": "tune tapper",
-        "impressions": 7,
-        "clicks": 7,
-        "ctr": 1,
+        "impressions": 15,
+        "clicks": 14,
+        "ctr": 0.9333333333333333,
         "position": 1
       },
       {
-        "query": "key finder music",
-        "impressions": 303,
+        "query": "bpm detector microphone",
+        "impressions": 31,
         "clicks": 5,
-        "ctr": 0.0165016501650165,
-        "position": 10.313531353135314
+        "ctr": 0.16129032258064516,
+        "position": 5.32258064516129
       },
       {
-        "query": "bpm detector microphone",
-        "impressions": 28,
-        "clicks": 4,
-        "ctr": 0.14285714285714285,
-        "position": 4.964285714285714
+        "query": "key finder music",
+        "impressions": 321,
+        "clicks": 5,
+        "ctr": 0.01557632398753894,
+        "position": 10.482866043613708
       },
       {
         "query": "camelot key",
-        "impressions": 1487,
+        "impressions": 1603,
         "clicks": 4,
-        "ctr": 0.0026899798251513113,
-        "position": 7.390719569603228
+        "ctr": 0.002495321272613849,
+        "position": 7.130380536494074
       },
       {
         "query": "song key finder",
-        "impressions": 542,
+        "impressions": 585,
         "clicks": 4,
-        "ctr": 0.007380073800738007,
-        "position": 11.018450184501845
+        "ctr": 0.006837606837606838,
+        "position": 11.892307692307693
       },
       {
         "query": "bpm finder microphone",
-        "impressions": 20,
+        "impressions": 21,
         "clicks": 3,
-        "ctr": 0.15,
-        "position": 5.4
+        "ctr": 0.14285714285714285,
+        "position": 5.428571428571429
       },
       {
         "query": "camelot wheel calculator",
@@ -272,87 +256,87 @@
       },
       {
         "query": "bpm counter microphone",
-        "impressions": 29,
+        "impressions": 28,
         "clicks": 2,
-        "ctr": 0.06896551724137931,
-        "position": 5.793103448275862
-      },
-      {
-        "query": "detect key",
-        "impressions": 516,
-        "clicks": 2,
-        "ctr": 0.003875968992248062,
-        "position": 7.8565891472868215
+        "ctr": 0.07142857142857142,
+        "position": 5.928571428571429
       },
       {
         "query": "detect key of song",
-        "impressions": 9,
+        "impressions": 10,
         "clicks": 2,
-        "ctr": 0.2222222222222222,
-        "position": 15.222222222222221
+        "ctr": 0.2,
+        "position": 14.4
+      },
+      {
+        "query": "keyfinder mp3",
+        "impressions": 68,
+        "clicks": 2,
+        "ctr": 0.029411764705882353,
+        "position": 8.014705882352942
       },
       {
         "query": "music key finder",
-        "impressions": 154,
+        "impressions": 181,
         "clicks": 2,
-        "ctr": 0.012987012987012988,
-        "position": 9.681818181818182
+        "ctr": 0.011049723756906077,
+        "position": 10.226519337016574
+      },
+      {
+        "query": "track key finder",
+        "impressions": 28,
+        "clicks": 2,
+        "ctr": 0.07142857142857142,
+        "position": 8.321428571428571
       },
       {
         "query": "11a camelot",
-        "impressions": 85,
+        "impressions": 73,
         "clicks": 1,
-        "ctr": 0.011764705882352941,
-        "position": 5.8352941176470585
+        "ctr": 0.0136986301369863,
+        "position": 5.164383561643835
       },
       {
         "query": "8b camelot",
-        "impressions": 82,
+        "impressions": 76,
         "clicks": 1,
-        "ctr": 0.012195121951219513,
-        "position": 6.329268292682927
+        "ctr": 0.013157894736842105,
+        "position": 6.578947368421052
       },
       {
         "query": "bpm delay time calculator",
-        "impressions": 24,
+        "impressions": 31,
         "clicks": 1,
-        "ctr": 0.041666666666666664,
-        "position": 8.125
-      },
-      {
-        "query": "bpm mic",
-        "impressions": 20,
-        "clicks": 1,
-        "ctr": 0.05,
-        "position": 6.2
+        "ctr": 0.03225806451612903,
+        "position": 8.29032258064516
       },
       {
         "query": "bpm microphone",
-        "impressions": 12,
+        "impressions": 11,
         "clicks": 1,
-        "ctr": 0.08333333333333333,
-        "position": 5.083333333333333
+        "ctr": 0.09090909090909091,
+        "position": 5.181818181818182
+      },
+      {
+        "query": "camelot 4b",
+        "impressions": 25,
+        "clicks": 1,
+        "ctr": 0.04,
+        "position": 3.76
       },
       {
         "query": "camelot key wheel",
-        "impressions": 171,
+        "impressions": 155,
         "clicks": 1,
-        "ctr": 0.005847953216374269,
-        "position": 10.836257309941521
+        "ctr": 0.0064516129032258064,
+        "position": 10.761290322580646
       },
       {
         "query": "camelot music key",
-        "impressions": 29,
+        "impressions": 32,
         "clicks": 1,
-        "ctr": 0.034482758620689655,
-        "position": 11.96551724137931
-      },
-      {
-        "query": "camelot wheel online",
-        "impressions": 18,
-        "clicks": 1,
-        "ctr": 0.05555555555555555,
-        "position": 5.388888888888889
+        "ctr": 0.03125,
+        "position": 11.375
       }
     ]
   }
