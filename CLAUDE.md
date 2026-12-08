@@ -100,6 +100,7 @@ Remote Control sessions on the mini-PC already inherit the variables from `~/.tu
 | `ANTHROPIC_MODEL` | Optional model override for `agents/weekly-analytics.mjs`. |
 | `GH_TOKEN` | Used by the `agents/` scripts in GitHub Actions. Locally they use the existing `gh auth login`. |
 | `CHROME_PATH` | Optional browser path for `og-card.mjs`. |
+| `UMAMI_SHARE_URL` | Umami dashboard share URL (the Hobby plan has no API keys, so `umami-stats.mjs` reads through the share link). Semi-private: anyone with it can read the stats, so never print it or put it in this repo, a PR, an issue or a report. Set in `~/.tunetapper.env` on the mini-PC. |
 
 Search Console data lags about 3 days, so every GSC window ends 3 days ago. See `ANALYTICS-SETUP.md` for how the credentials were created.
 
@@ -112,6 +113,7 @@ Search Console data lags about 3 days, so every GSC window ends 3 days ago. See 
 | `tap-tempo-report.mjs` | GSC, about 90 days, for pages containing `tap-tempo`: per-page totals, queries, weekly trend. | same | stdout |
 | `page-survival.mjs` | GSC per-page impressions: fixed baseline 2026-04-22..2026-05-05 (before the May 2026 core update) vs the latest 14 days. | same | stdout |
 | `inspect-urls.mjs` | GSC URL Inspection (index verdict, coverage, last crawl, canonical) for five URLs hard-coded in the file. | same | stdout |
+| `umami-stats.mjs` | Umami Cloud (cookieless, every visitor): last 30 and 7 days vs the periods before (visitors, visits, pageviews, bounce rate, avg visit time), top pages, referrers, countries, devices, custom events incl. `support_clicked`. Excludes localhost. Data starts 2026-12-08. | `UMAMI_SHARE_URL` | stdout |
 
 `reports/` stays gitignored here. Dated reports (`reports/YYYY-MM-DD.md`) are written by the `analytics-report` skill and published only to the private repo `StreamSeb/tunetapper-reports` (cloned at `~/repos/tunetapper-reports`), where the skill commits the one report file and pushes to that repo's `main`; that push is the skill's standing permission and is not covered by rule 2. Because that repo is private a report may include traffic figures, but still never secrets, the GA4 property ID or credentials paths.
 
