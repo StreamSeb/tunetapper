@@ -33,7 +33,7 @@ Reaching the dev server on anything other than `localhost` (a tailnet or LAN hos
 
 ## Architecture Overview
 
-TuneTapper is a Next.js 16 App Router site offering free music production tools and programmatic SEO pages targeting DJs and producers. It is monetized via Google AdSense (consent-gated) and uses Vercel Analytics.
+TuneTapper is a Next.js 16 App Router site offering free music production tools and programmatic SEO pages targeting DJs and producers. It is monetized via Google AdSense (consent-gated) and uses Vercel Analytics plus Umami Cloud for cookieless visitor counts.
 
 ### URL Structure
 
@@ -79,7 +79,7 @@ NEXT_PUBLIC_GA_ID=G-XXXXXXXXXX           # GA4 — only loads after cookie conse
 NEXT_PUBLIC_ADSENSE_ID=ca-pub-XXXXXXXX   # AdSense publisher ID
 ```
 
-Vercel Analytics loads unconditionally (no PII, no consent needed).
+Vercel Analytics and Umami Cloud (`cloud.umami.is/script.js`, `lazyOnload`, website ID hard-coded in `src/app/layout.tsx`; it is public by design) load unconditionally: both are cookieless, no PII, no consent needed. `trackEverywhere()` in `src/lib/analytics.ts` sends an event to GA4 + Vercel + Umami; `trackEvent()` is GA4 only.
 
 ## Data and analytics scripts
 
