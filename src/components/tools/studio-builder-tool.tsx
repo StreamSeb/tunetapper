@@ -41,7 +41,7 @@ import {
   type Role,
   type UseCase,
 } from "@/lib/studio-builder"
-import { offersFor, priceSpread } from "@/lib/affiliate"
+import { AMAZON_ASSOC_TAG, offersFor, priceSpread } from "@/lib/affiliate"
 import gearData from "@/data/gear.json"
 import { cn } from "@/lib/utils"
 
@@ -157,12 +157,22 @@ function MerchantLinks({ item }: { item: GearItem }) {
             variant="outline"
             size="sm"
             asChild
-            onClick={() => analytics.affiliateLinkClicked(offer.merchant, item.id)}
+            onClick={() =>
+              analytics.gearLinkClicked({
+                merchant: offer.merchant,
+                itemId: item.id,
+                itemName: item.name,
+                role: item.role,
+                tier: item.tier,
+                placement: "studio_builder",
+                linkType: offer.direct ? "direct" : "search",
+              })
+            }
           >
             <a
               href={offer.url}
               target="_blank"
-              rel="noopener noreferrer sponsored"
+              rel="noopener noreferrer sponsored nofollow"
             >
               {offer.label}
               {offer.totalEur != null && (
@@ -428,6 +438,9 @@ export function StudioBuilderTool() {
           live price. Some outbound links may be affiliate links, meaning
           TuneTapper can earn a small commission on purchases at no extra cost to
           you. Picks are hand-curated and never sponsored.
+          {AMAZON_ASSOC_TAG && (
+            <> As an Amazon Associate, TuneTapper earns from qualifying purchases.</>
+          )}
         </span>
       </p>
 

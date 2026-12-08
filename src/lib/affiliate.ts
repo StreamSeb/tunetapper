@@ -13,8 +13,8 @@
 //   NEXT_PUBLIC_AWIN_AFFID            Awin publisher ID
 //   NEXT_PUBLIC_AWIN_MID_GEAR4MUSIC   Awin merchant ID for Gear4music
 //   NEXT_PUBLIC_AWIN_MID_THOMANN      Awin merchant ID for Thomann
-//   NEXT_PUBLIC_AMAZON_ASSOC_TAG      Amazon Associates tracking ID
-//   NEXT_PUBLIC_AMAZON_HOST           Amazon marketplace host (default amazon.de)
+//
+// Amazon is configured by the two constants below instead (env override kept).
 //
 // Note: NEXT_PUBLIC_* values are inlined at build time, so changing an ID
 // requires a redeploy, not just an env update.
@@ -70,12 +70,27 @@ function gear4musicUrl(listing: MerchantListing): string {
   return awinDeeplink(process.env.NEXT_PUBLIC_AWIN_MID_GEAR4MUSIC, target)
 }
 
+/**
+ * Amazon marketplace the links point at. Associates tags are per-marketplace,
+ * so if this changes, the tag below must be one issued for that marketplace.
+ */
+export const AMAZON_HOST = process.env.NEXT_PUBLIC_AMAZON_HOST || "amazon.com"
+
+/**
+ * Amazon Associates tracking ID. Empty = plain, untagged links.
+ * Once the Associates account is approved, put the ID here (e.g. "tunetapper-20")
+ * and every Amazon link on the site carries it. The disclosure next to the links
+ * switches to Amazon's required wording automatically.
+ */
+export const AMAZON_ASSOC_TAG = process.env.NEXT_PUBLIC_AMAZON_ASSOC_TAG || ""
+
 function amazonUrl(listing: MerchantListing): string {
-  // Associates tags are per-marketplace, so the host and the tag travel together.
-  const host = process.env.NEXT_PUBLIC_AMAZON_HOST ?? "amazon.de"
-  const tag = process.env.NEXT_PUBLIC_AMAZON_ASSOC_TAG
-  const q = encodeURIComponent(listing.search ?? "")
-  return `https://www.${host}/s?k=${q}${tag ? `&tag=${tag}` : ""}`
+  const params = new URLSearchParams({ k: listing.search ?? "" })
+  // i=mi scopes the search to Musical Instruments, so generic terms like
+  // "XLR cable 5m" don't surface phone chargers first.
+  params.set("i", "mi")
+  if (AMAZON_ASSOC_TAG) params.set("tag", AMAZON_ASSOC_TAG)
+  return `https://www.${AMAZON_HOST}/s?${params.toString()}`
 }
 
 export function merchantUrl(merchant: Merchant, listing: MerchantListing): string {
@@ -144,7 +159,5 @@ function round2(n: number): number {
 
 /** True once any affiliate program is configured - controls disclosure wording. */
 export function hasAffiliateLinks(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_AWIN_AFFID || process.env.NEXT_PUBLIC_AMAZON_ASSOC_TAG
-  )
+  return Boolean(process.env.NEXT_PUBLIC_AWIN_AFFID || AMAZON_ASSOC_TAG)
 }

@@ -1285,7 +1285,7 @@
       "role": "controller",
       "name": "Pioneer DJ DDJ-FLX4",
       "tier": "mid",
-      "unitPriceEur": 299,
+      "unitPriceEur": 319,
       "priceSource": "estimate",
       "why": "The default first controller: rekordbox and Serato support, club-style layout, endless tutorials.",
       "tags": [
@@ -1434,7 +1434,7 @@
       "role": "controller",
       "name": "Pioneer DJ DDJ-FLX10",
       "tier": "flagship",
-      "unitPriceEur": 1499,
+      "unitPriceEur": 1649,
       "priceSource": "estimate",
       "why": "Flagship four-channel with onboard stems separation - for DJs booking real gigs.",
       "tags": [

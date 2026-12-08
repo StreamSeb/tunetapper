@@ -74,8 +74,9 @@ Each item lists only the merchants that genuinely sell it:
   both have a known price and they differ, the UI says so and highlights the
   cheaper one.
 - Thomann links use `/intl/`, which geo-redirects each visitor to their local
-  storefront and currency. Amazon links are marketplace-specific because
-  Associates tags are per-marketplace - set `NEXT_PUBLIC_AMAZON_HOST`.
+  storefront and currency. Amazon links go to amazon.com search results scoped to
+  Musical Instruments; host and tag are the `AMAZON_HOST` / `AMAZON_ASSOC_TAG`
+  constants in `src/lib/affiliate.ts`, because Associates tags are per-marketplace.
 
 **Known availability gaps found while building the catalog:**
 
@@ -197,9 +198,14 @@ referral path).
    real traffic (post-launch). Applying early is actively harmful: a closed
    account is harder to re-open than to never have opened.
 
-   Set `NEXT_PUBLIC_AMAZON_ASSOC_TAG` and `NEXT_PUBLIC_AMAZON_HOST` - links are
-   marketplace-specific because Associates tags are per-marketplace, so a single
-   tag cannot serve both EU and US visitors.
+   **Dec 2026:** plain amazon.com links are live first, untagged, to measure
+   whether visitors click them at all before applying. Every gear click fires
+   `affiliate_link_clicked` to GA4, Vercel and Umami with `merchant`, `item_id`,
+   `item_name`, `role`, `tier`, `placement` and `link_type`. Once approved, set
+   `AMAZON_ASSOC_TAG` in `src/lib/affiliate.ts` (one line, then deploy); the
+   disclosure switches to Amazon's required wording by itself. A tag only works on
+   the marketplace that issued it, so a single tag cannot serve both EU and US
+   visitors.
 
    Amazon is the *only* route to some of the catalog: Thomann doesn't stock
    Pioneer DJ, so the DDJ-FLX4 / FLX6-GT / FLX10 are Gear4music + Amazon only.
