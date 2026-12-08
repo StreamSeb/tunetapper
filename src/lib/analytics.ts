@@ -11,11 +11,12 @@ export function trackEvent(eventName: string, params?: EventParams) {
 }
 
 /**
- * Send an event to GA4 (consent-gated) and Vercel Web Analytics (cookieless,
- * counts every visitor). Use for events we want a true count of.
+ * Send an event to GA4 (consent-gated), Vercel Web Analytics and Umami (both
+ * cookieless, so they count every visitor). Use for events we want a true count of.
  */
 export function trackEverywhere(eventName: string, params?: EventParams) {
   track(eventName, params)
+  if (typeof window !== "undefined") window.umami?.track(eventName, params)
   trackEvent(eventName, params)
 }
 
@@ -128,7 +129,7 @@ export const analytics = {
 
   // Buy Me a Coffee link
   supportClicked: (placement: string) => {
-    trackEvent("support_clicked", { placement })
+    trackEverywhere("support_clicked", { placement })
   },
 }
 
@@ -140,5 +141,9 @@ declare global {
       targetOrEvent: string | Date,
       params?: EventParams
     ) => void
+    // Umami Cloud tracker (loaded lazily in the root layout)
+    umami?: {
+      track: (eventName: string, data?: EventParams) => void
+    }
   }
 }

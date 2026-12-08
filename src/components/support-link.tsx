@@ -1,7 +1,6 @@
 "use client"
 
 import { Coffee } from "lucide-react"
-import { track } from "@vercel/analytics"
 import { analytics } from "@/lib/analytics"
 import { cn } from "@/lib/utils"
 
@@ -25,7 +24,6 @@ export function SupportLink({
       target="_blank"
       rel="noopener"
       onClick={() => {
-        track("support_clicked", { placement })
         analytics.supportClicked(placement)
       }}
       className={cn("inline-flex items-center gap-1.5", className)}

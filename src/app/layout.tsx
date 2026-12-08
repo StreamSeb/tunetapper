@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Script from "next/script"
 import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google"
 import "./globals.css"
 import { Analytics as VercelAnalytics } from "@vercel/analytics/next"
@@ -108,6 +109,12 @@ export default function RootLayout({
             </SiteChrome>
             <Analytics />
             <VercelAnalytics />
+            {/* Umami Cloud: cookieless, so it loads without consent (like Vercel Analytics). */}
+            <Script
+              src="https://cloud.umami.is/script.js"
+              data-website-id="fa8f0f2d-5bb9-4d08-b6c8-377a6a9ccf05"
+              strategy="lazyOnload"
+            />
           </TooltipProvider>
         </ThemeProvider>
       </body>
