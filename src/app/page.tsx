@@ -221,7 +221,7 @@ export default function HomePage() {
                     style={{
                       background: minor
                         ? `hsl(${((num as number) - 1) * 30}, 72%, 40%)`
-                        : `hsl(${((num as number) - 1) * 30}, 62%, 62%)`,
+                        : `hsl(${((num as number) - 1) * 30}, 62%, 65%)`,
                     }}
                   >
                     {code}

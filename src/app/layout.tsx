@@ -7,6 +7,7 @@ import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { SiteChrome } from "@/components/layout/site-chrome"
 import { CookieConsent } from "@/components/cookie-consent/cookie-consent"
+import { CONSENT_BOOT_SCRIPT } from "@/lib/consent"
 import { Analytics } from "@/components/ads/analytics"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { generateWebSiteSchema } from "@/lib/seo"
@@ -81,6 +82,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: CONSENT_BOOT_SCRIPT }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(generateWebSiteSchema()) }}
