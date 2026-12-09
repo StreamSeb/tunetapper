@@ -43,8 +43,11 @@ export const MERCHANT_LABELS: Record<Merchant, string> = {
   amazon: "Amazon",
 }
 
-/** Render order - launch partners first, Amazon last. */
-export const MERCHANTS: Merchant[] = ["thomann", "gear4music", "amazon"]
+/**
+ * Render order. Amazon first: it's the store most visitors already have an
+ * account with, and the Dec 2026 click test is about whether they click it.
+ */
+export const MERCHANTS: Merchant[] = ["amazon", "thomann", "gear4music"]
 
 function awinDeeplink(merchantId: string | undefined, targetUrl: string): string {
   const affid = process.env.NEXT_PUBLIC_AWIN_AFFID
