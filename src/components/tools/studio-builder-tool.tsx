@@ -210,6 +210,8 @@ export function StudioBuilderTool() {
   const [smallRoom, setSmallRoom] = useState(false)
   const [ownedRoles, setOwnedRoles] = useState<Role[]>([])
   const hasTracked = useRef(false)
+  // The default build renders on page load; only count builds the visitor asked for.
+  const isInitialInput = useRef(true)
 
   const input: BuildInput = useMemo(
     () => ({ budgetEur: budget, useCase, recordsVocals, smallRoom, ownedRoles }),
@@ -219,6 +221,10 @@ export function StudioBuilderTool() {
 
   // Track generated builds, debounced so slider drags count once
   useEffect(() => {
+    if (isInitialInput.current) {
+      isInitialInput.current = false
+      return
+    }
     hasTracked.current = false
     const timeout = setTimeout(() => {
       if (!hasTracked.current) {

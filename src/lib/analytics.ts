@@ -120,7 +120,7 @@ export const analytics = {
 
   // Studio Builder
   studioBuildGenerated: (budget: number, useCase: string) => {
-    trackEvent("studio_build_generated", { budget, use_case: useCase })
+    trackEverywhere("studio_build_generated", { budget, use_case: useCase })
   },
 
   // Outbound gear/store link. Sent everywhere (not just consent-gated GA4) so
