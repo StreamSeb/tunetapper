@@ -419,6 +419,36 @@
       }
     },
     {
+      "id": "senn-hd480pro",
+      "role": "headphones",
+      "name": "Sennheiser HD 480 PRO",
+      "tier": "flagship",
+      "useCases": [
+        "producer",
+        "hybrid"
+      ],
+      "unitPriceEur": 399,
+      "priceSource": "estimate",
+      "why": "The closed-back counterpart to the HD 490 PRO - mix-grade accuracy with the isolation to track vocals.",
+      "tags": [
+        "closed-back",
+        "isolating",
+        "tracking",
+        "mixing"
+      ],
+      "merchants": {
+        "thomann": {
+          "slug": "sennheiser_hd_480_pro.htm"
+        },
+        "gear4music": {
+          "search": "Sennheiser HD 480 PRO"
+        },
+        "amazon": {
+          "search": "Sennheiser HD 480 PRO"
+        }
+      }
+    },
+    {
       "id": "neumann-ndh20",
       "role": "headphones",
       "name": "Neumann NDH 20",
@@ -506,27 +536,26 @@
       "imageUrl": "https://www.thomann.de/thumb/thumb600x600/pics/prod/572877.jpg"
     },
     {
-      "id": "jbl-305p",
+      "id": "jbl-305p-mk3",
       "role": "monitors",
-      "name": "JBL 305P MkII",
+      "name": "JBL 305P MkIII",
       "tier": "mid",
-      "unitPriceEur": 138,
+      "unitPriceEur": 195,
+      "priceSource": "estimate",
       "qty": 2,
-      "why": "Wide sweet spot and serious low end for the money - the default first real monitors.",
+      "why": "Wide sweet spot and serious low end for the money, now with front ports and room EQ - the default first real monitors.",
       "tags": [
         "nearfield"
       ],
       "merchants": {
         "thomann": {
-          "slug": "jbl_lsr_305p_mkii.htm",
-          "priceEur": 138,
-          "verified": "2026-07-26"
+          "search": "JBL 305P MkIII"
         },
         "gear4music": {
-          "search": "JBL 305P MkII"
+          "search": "JBL 305P MkIII"
         },
         "amazon": {
-          "search": "JBL 305P MkII"
+          "search": "JBL 305P MkIII"
         }
       }
     },
@@ -1099,27 +1128,26 @@
       "imageUrl": "https://www.thomann.de/thumb/thumb600x600/pics/prod/478035.jpg"
     },
     {
-      "id": "ua-volt276",
+      "id": "ua-volt2-max",
       "role": "interface",
-      "name": "Universal Audio Volt 276",
-      "tier": "mid",
-      "unitPriceEur": 255,
-      "why": "Built-in analogue compressor and a vintage preamp mode - vocals sit down before the DAW.",
+      "name": "Universal Audio Volt 2 Max",
+      "tier": "high",
+      "unitPriceEur": 299,
+      "priceSource": "estimate",
+      "why": "Vintage preamp mode plus onboard compression - vocals sit down before they reach the DAW.",
       "tags": [
         "2-preamp",
         "compressor"
       ],
       "merchants": {
         "thomann": {
-          "slug": "universal_audio_volt_276.htm",
-          "priceEur": 255,
-          "verified": "2026-07-26"
+          "search": "Universal Audio Volt 2 Max"
         },
         "gear4music": {
-          "search": "Universal Audio Volt 276"
+          "search": "Universal Audio Volt 2 Max"
         },
         "amazon": {
-          "search": "Universal Audio Volt 276"
+          "search": "Universal Audio Volt 2 Max"
         }
       }
     },
@@ -1229,27 +1257,27 @@
       }
     },
     {
-      "id": "numark-partymix2",
+      "id": "numark-partymix3",
       "role": "controller",
-      "name": "Numark Party Mix MKII",
+      "name": "Numark Party Mix III",
       "tier": "entry",
-      "unitPriceEur": 99,
-      "why": "A real two-channel controller with pads and a built-in soundcard for pocket money.",
+      "unitPriceEur": 139,
+      "priceSource": "estimate",
+      "why": "A real two-channel controller with stems buttons, eight pads per deck and a built-in soundcard for pocket money.",
       "tags": [
         "2-channel",
-        "built-in-soundcard"
+        "built-in-soundcard",
+        "stems"
       ],
       "merchants": {
         "thomann": {
-          "slug": "numark_party_mix_mkii.htm",
-          "priceEur": 99,
-          "verified": "2026-07-26"
+          "slug": "numark_party_mix_mkiii.htm"
         },
         "gear4music": {
-          "search": "Numark Party Mix MKII"
+          "search": "Numark Party Mix III"
         },
         "amazon": {
-          "search": "Numark Party Mix II"
+          "search": "Numark Party Mix III"
         }
       }
     },
@@ -1285,7 +1313,7 @@
       "role": "controller",
       "name": "Pioneer DJ DDJ-FLX4",
       "tier": "mid",
-      "unitPriceEur": 299,
+      "unitPriceEur": 319,
       "priceSource": "estimate",
       "why": "The default first controller: rekordbox and Serato support, club-style layout, endless tutorials.",
       "tags": [
@@ -1355,24 +1383,25 @@
       }
     },
     {
-      "id": "ddj-flx6gt",
+      "id": "ddj-grv6",
       "role": "controller",
-      "name": "Pioneer DJ DDJ-FLX6-GT",
+      "name": "AlphaTheta DDJ-GRV6",
       "tier": "high",
-      "unitPriceEur": 549,
+      "unitPriceEur": 849,
       "priceSource": "estimate",
-      "why": "Four channels, full-size jogs and merge FX - the last controller before club gear.",
+      "why": "Four channels, full-size jogs and hands-on stems and groove controls - the last controller before club gear.",
       "tags": [
         "4-channel",
         "built-in-soundcard",
-        "club-layout"
+        "club-layout",
+        "stems"
       ],
       "merchants": {
         "gear4music": {
-          "search": "Pioneer DJ DDJ-FLX6-GT"
+          "search": "AlphaTheta DDJ-GRV6"
         },
         "amazon": {
-          "search": "Pioneer DJ DDJ-FLX6-GT"
+          "search": "AlphaTheta DDJ-GRV6"
         }
       }
     },
@@ -1434,7 +1463,7 @@
       "role": "controller",
       "name": "Pioneer DJ DDJ-FLX10",
       "tier": "flagship",
-      "unitPriceEur": 1499,
+      "unitPriceEur": 1649,
       "priceSource": "estimate",
       "why": "Flagship four-channel with onboard stems separation - for DJs booking real gigs.",
       "tags": [
@@ -1611,6 +1640,31 @@
       "imageUrl": "https://www.thomann.de/thumb/thumb600x600/pics/prod/594589.jpg"
     },
     {
+      "id": "launchkey-88",
+      "role": "midi-keyboard",
+      "name": "Novation Launchkey 88 MK4",
+      "tier": "high",
+      "unitPriceEur": 444,
+      "priceSource": "estimate",
+      "why": "The full 88-key Launchkey - piano range with the same Ableton control surface as the smaller models.",
+      "tags": [
+        "88-key",
+        "full-size-keys",
+        "ableton"
+      ],
+      "merchants": {
+        "thomann": {
+          "slug": "novation_launchkey_88_mk4.htm"
+        },
+        "gear4music": {
+          "search": "Novation Launchkey 88 MK4"
+        },
+        "amazon": {
+          "search": "Novation Launchkey 88 MK4"
+        }
+      }
+    },
+    {
       "id": "keylab-49mk3",
       "role": "midi-keyboard",
       "name": "Arturia KeyLab 49 mk3",
@@ -1713,6 +1767,54 @@
         },
         "amazon": {
           "search": "Audio-Technica AT2020"
+        }
+      }
+    },
+    {
+      "id": "akg-c104",
+      "role": "mic",
+      "name": "AKG C104",
+      "tier": "entry",
+      "unitPriceEur": 129,
+      "priceSource": "estimate",
+      "why": "A modern budget large-diaphragm condenser from AKG - a clear vocal mic for a first home setup.",
+      "tags": [
+        "condenser",
+        "xlr"
+      ],
+      "merchants": {
+        "thomann": {
+          "slug": "akg_c_104.htm"
+        },
+        "gear4music": {
+          "search": "AKG C104"
+        },
+        "amazon": {
+          "search": "AKG C104"
+        }
+      }
+    },
+    {
+      "id": "rode-nt1-signature",
+      "role": "mic",
+      "name": "Rode NT1 Signature",
+      "tier": "entry",
+      "unitPriceEur": 129,
+      "priceSource": "estimate",
+      "why": "The NT1's very low self-noise at an entry price - the quiet condenser for a quiet room.",
+      "tags": [
+        "condenser",
+        "xlr"
+      ],
+      "merchants": {
+        "thomann": {
+          "slug": "rode_nt1_signature_black.htm"
+        },
+        "gear4music": {
+          "search": "Rode NT1 Signature"
+        },
+        "amazon": {
+          "search": "Rode NT1 Signature"
         }
       }
     },

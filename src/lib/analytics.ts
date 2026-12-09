@@ -120,11 +120,29 @@ export const analytics = {
 
   // Studio Builder
   studioBuildGenerated: (budget: number, useCase: string) => {
-    trackEvent("studio_build_generated", { budget, use_case: useCase })
+    trackEverywhere("studio_build_generated", { budget, use_case: useCase })
   },
 
-  affiliateLinkClicked: (merchant: string, itemId: string) => {
-    trackEvent("affiliate_link_clicked", { merchant, item_id: itemId })
+  // Outbound gear/store link. Sent everywhere (not just consent-gated GA4) so
+  // the click count is real - it decides whether affiliate programs are worth it.
+  gearLinkClicked: (params: {
+    merchant: string
+    itemId: string
+    itemName: string
+    role: string
+    tier: string
+    placement: string
+    linkType: "direct" | "search"
+  }) => {
+    trackEverywhere("affiliate_link_clicked", {
+      merchant: params.merchant,
+      item_id: params.itemId,
+      item_name: params.itemName,
+      role: params.role,
+      tier: params.tier,
+      placement: params.placement,
+      link_type: params.linkType,
+    })
   },
 
   // Buy Me a Coffee link
