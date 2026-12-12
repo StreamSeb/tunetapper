@@ -43,7 +43,7 @@ const faqs = [
   {
     question: "Are my tracks uploaded anywhere?",
     answer:
-      "No. Every file is decoded and analysed inside your browser with the Web Audio API. Nothing is sent to a server, and the audio is discarded once the key and BPM are measured. Only the results (titles, keys, tempos) are kept in your browser so the set is still there when you come back.",
+      "No. Every file is decoded and analysed inside your browser with the Web Audio API, and played back from your own device when you listen. Nothing is sent to a server. Only the results (titles, keys, tempos) are kept in your browser, so the set is still there when you come back; add the same files again to listen after a reload.",
   },
   {
     question: "How many tracks can I add?",
@@ -53,7 +53,7 @@ const faqs = [
   {
     question: "Can I import the order into rekordbox, Serato, Traktor or VirtualDJ?",
     answer:
-      "Yes. Export an M3U playlist and save it in the same folder as the tracks; all four apps import M3U playlists and will find the files by their relative paths. The CSV export opens in Excel, Numbers or Google Sheets if you want a printed or shared tracklist.",
+      "Yes. Export an M3U playlist and save it in the same folder as the tracks; all four apps import M3U playlists and will find the files by their relative paths. For rekordbox there is also an XML export that carries each track's key and BPM, including any you corrected. The CSV export opens in Excel, Numbers or Google Sheets if you want a printed or shared tracklist.",
   },
   {
     question: "What do Build energy and Smoothest mix mean?",
@@ -63,7 +63,17 @@ const faqs = [
   {
     question: "Can I change the order myself?",
     answer:
-      "Yes. Move any track up or down, remove tracks, or choose which track opens the set and let the planner order the rest around it. The transition rating between each pair updates as you go.",
+      "Yes. Drag tracks into place, lock a track to its position so re-sorting works around it, or open a track to see the three tracks that mix best out of it. You can also choose which track opens the set, and fit the set to a length such as one hour. The transition rating between each pair updates as you go.",
+  },
+  {
+    question: "Can I listen to the transitions?",
+    answer:
+      "Yes. Play any track, or press Preview mix between two tracks to hear the end of one fade into the start of the next. The incoming track is tempo-matched with keylock on, so you can judge the key match by ear. It is a quick check, not beat-matched like a real mix.",
+  },
+  {
+    question: "Can I fix a wrong key or BPM?",
+    answer:
+      "Yes. Click a track's key or BPM to pick the right key from the wheel, type a tempo, or halve or double it. The set re-sorts with your correction. In Settings you can also show keys as Camelot, musical names or Open Key, and choose how strict the harmonic rules and tempo changes should be.",
   },
   {
     question: "Why does a key show a question mark?",

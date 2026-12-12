@@ -22,6 +22,35 @@ export interface PlannedTrack {
   bpm: number
   alternativeBpm: number
   seconds: number
+  /** What the analysis found, kept once the user corrects the key or BPM */
+  detected?: { camelot: string; musicalName: string; keyConfidence: number; bpm: number; alternativeBpm: number }
+}
+
+/** How keys are written: Camelot (8A), musical (Am) or Open Key (1m, Traktor) */
+export type KeyNotation = "camelot" | "musical" | "openkey"
+
+/** How strict the key matching is when scoring transitions */
+export type MixStyle = "strict" | "normal" | "adventurous"
+
+export interface MixRules {
+  style: MixStyle
+  /** Tempo change (percent) that still counts as an easy blend: 3, 6 or 10 */
+  tempoTolerance: number
+}
+
+export const DEFAULT_RULES: MixRules = { style: "normal", tempoTolerance: 6 }
+
+export const QUALITY_WORDS: Record<"great" | "good" | "ok" | "rough", string> = {
+  great: "Smooth",
+  good: "Good",
+  ok: "Workable",
+  rough: "Rough",
+}
+
+/** "+1.4%", "−3.0%", or "±0%" for no change */
+export function formatPercent(p: number): string {
+  if (Math.abs(p) < 0.05) return "±0%"
+  return `${p > 0 ? "+" : "−"}${Math.abs(p).toFixed(1)}%`
 }
 
 export type OrderMode = "harmonic" | "energy" | "added"
@@ -57,14 +86,27 @@ function wheelSteps(a: number, b: number): number {
   return d
 }
 
-export function keyRelation(fromCode: string, toCode: string): {
+/** Key costs per mixing style; "normal" is the planner's original scoring */
+const STYLE_COSTS: Record<MixStyle, { boostUp: number; diagonal: number; boostDown: number; lift: number | null; clash: number }> = {
+  strict: { boostUp: 6, diagonal: 6, boostDown: 6.5, lift: null, clash: 8 },
+  normal: { boostUp: 3, diagonal: 3.5, boostDown: 4, lift: null, clash: 6 },
+  // Energy boosts are the point: +2 and +7 (one semitone up) score as good blends
+  adventurous: { boostUp: 2, diagonal: 2.5, boostDown: 3, lift: 2.5, clash: 6 },
+}
+
+export function keyRelation(
+  fromCode: string,
+  toCode: string,
+  style: MixStyle = "normal"
+): {
   kind: TransitionKind
   label: string
   cost: number
 } {
   const from = getCamelotKey(fromCode)
   const to = getCamelotKey(toCode)
-  if (!from || !to) return { kind: "clash", label: "Unknown key", cost: 6 }
+  const c = STYLE_COSTS[style]
+  if (!from || !to) return { kind: "clash", label: "Unknown key", cost: c.clash }
   const steps = wheelSteps(from.number, to.number)
   const sameLetter = from.letter === to.letter
 
@@ -72,12 +114,14 @@ export function keyRelation(fromCode: string, toCode: string): {
   if (sameLetter && Math.abs(steps) === 1)
     return { kind: "adjacent", label: steps > 0 ? "+1" : "−1", cost: 1 }
   if (!sameLetter && steps === 0) return { kind: "relative", label: "Relative", cost: 1.5 }
-  if (sameLetter && steps === 2) return { kind: "boost", label: "+2 boost", cost: 3 }
+  if (sameLetter && steps === 2) return { kind: "boost", label: "+2 boost", cost: c.boostUp }
   if (!sameLetter && Math.abs(steps) === 1)
-    return { kind: "diagonal", label: "Diagonal", cost: 3.5 }
-  if (sameLetter && steps === -2) return { kind: "boost", label: "−2", cost: 4 }
+    return { kind: "diagonal", label: "Diagonal", cost: c.diagonal }
+  if (sameLetter && steps === -2) return { kind: "boost", label: "−2", cost: c.boostDown }
+  // +7 on the wheel is one semitone up: a classic energy lift
+  if (c.lift !== null && sameLetter && steps === -5) return { kind: "boost", label: "+7 lift", cost: c.lift }
   // 7 semitones = 1 step, so anything further is a genuine clash
-  return { kind: "clash", label: "Key clash", cost: 6 + Math.abs(steps) }
+  return { kind: "clash", label: "Key clash", cost: c.clash + Math.abs(steps) }
 }
 
 // ── Tempo relationships ────────────────────────────────────────────────────
@@ -95,8 +139,9 @@ export function bpmChange(from: number, to: number): { percent: number; halfDoub
   return best
 }
 
-function bpmCost(percent: number, halfDouble: boolean): number {
-  const d = Math.abs(percent)
+function bpmCost(percent: number, halfDouble: boolean, tolerance: number): number {
+  // The curve below is tuned for a 6% tolerance; other tolerances stretch it
+  const d = (Math.abs(percent) * 6) / tolerance
   // Up to ~3% is a nudge of the pitch fader; 6-8% is still mixable;
   // beyond that the transition needs a cut, echo out or tempo ride
   let cost = d <= 3 ? d * 0.2 : d <= 8 ? 0.6 + (d - 3) * 0.45 : 2.85 + (d - 8) * 0.6
@@ -104,10 +149,10 @@ function bpmCost(percent: number, halfDouble: boolean): number {
   return cost
 }
 
-export function describeTransition(a: PlannedTrack, b: PlannedTrack): Transition {
-  const key = keyRelation(a.camelot, b.camelot)
+export function describeTransition(a: PlannedTrack, b: PlannedTrack, rules: MixRules = DEFAULT_RULES): Transition {
+  const key = keyRelation(a.camelot, b.camelot, rules.style)
   const tempo = bpmChange(a.bpm, b.bpm)
-  const cost = key.cost + bpmCost(tempo.percent, tempo.halfDouble)
+  const cost = key.cost + bpmCost(tempo.percent, tempo.halfDouble, rules.tempoTolerance)
   const quality: Transition["quality"] =
     cost <= 1.2 ? "great" : cost <= 2.6 ? "good" : cost <= 5 ? "ok" : "rough"
   return {
@@ -122,14 +167,14 @@ export function describeTransition(a: PlannedTrack, b: PlannedTrack): Transition
 
 // ── Ordering ───────────────────────────────────────────────────────────────
 
-function costMatrix(tracks: PlannedTrack[]): Float64Array[] {
+function costMatrix(tracks: PlannedTrack[], rules: MixRules): Float64Array[] {
   const n = tracks.length
   const m: Float64Array[] = []
   for (let i = 0; i < n; i++) {
     const row = new Float64Array(n)
     for (let j = 0; j < n; j++) {
       if (i === j) continue
-      row[j] = describeTransition(tracks[i], tracks[j]).cost
+      row[j] = describeTransition(tracks[i], tracks[j], rules).cost
     }
     m.push(row)
   }
@@ -209,10 +254,10 @@ function improve(order: number[], m: Float64Array[], fixedStart: boolean, deadli
 }
 
 /** Harmonic order of `tracks`; `pinned` (an index) opens the set when given */
-function planHarmonic(tracks: PlannedTrack[], pinned: number, deadline: number): number[] {
+function planHarmonic(tracks: PlannedTrack[], pinned: number, deadline: number, rules: MixRules): number[] {
   const n = tracks.length
   if (n <= 1) return tracks.map((_, i) => i)
-  const m = costMatrix(tracks)
+  const m = costMatrix(tracks, rules)
   const starts = pinned >= 0 ? [pinned] : Array.from({ length: n }, (_, i) => i)
   const budget = deadline - performance.now()
   let best: number[] = []
@@ -238,7 +283,7 @@ function planHarmonic(tracks: PlannedTrack[], pinned: number, deadline: number):
  * ordered harmonically, opening with the track that mixes best out of the
  * previous step. Tempo only ever drops within a step, by a pitch-fader nudge.
  */
-function planEnergy(tracks: PlannedTrack[], startId: string | null, deadline: number): string[] {
+function planEnergy(tracks: PlannedTrack[], startId: string | null, deadline: number, rules: MixRules): string[] {
   const pinned = startId ? tracks.find((t) => t.id === startId) : undefined
   const rest = tracks
     .filter((t) => t !== pinned)
@@ -260,14 +305,14 @@ function planEnergy(tracks: PlannedTrack[], startId: string | null, deadline: nu
     if (prev) {
       let bestCost = Infinity
       step.forEach((t, i) => {
-        const c = describeTransition(prev, t).cost
+        const c = describeTransition(prev, t, rules).cost
         if (c < bestCost) {
           bestCost = c
           open = i
         }
       })
     }
-    for (const i of planHarmonic(step, open, stepDeadline)) out.push(step[i])
+    for (const i of planHarmonic(step, open, stepDeadline, rules)) out.push(step[i])
   })
   return out.map((t) => t.id)
 }
@@ -282,6 +327,7 @@ export function planSet(
   tracks: PlannedTrack[],
   mode: OrderMode,
   startId?: string | null,
+  rules: MixRules = DEFAULT_RULES,
   budgetMs = 600
 ): string[] {
   const n = tracks.length
@@ -291,18 +337,23 @@ export function planSet(
     return tracks.some((t) => t.id === startId) ? [startId, ...rest] : rest
   }
   const deadline = performance.now() + budgetMs
-  if (mode === "energy") return planEnergy(tracks, startId ?? null, deadline)
+  if (mode === "energy") return planEnergy(tracks, startId ?? null, deadline, rules)
   const pinned = startId ? tracks.findIndex((t) => t.id === startId) : -1
-  return planHarmonic(tracks, pinned, deadline).map((i) => tracks[i].id)
+  return planHarmonic(tracks, pinned, deadline, rules).map((i) => tracks[i].id)
 }
 
-export function summarizeSet(ordered: PlannedTrack[]) {
-  const counts = { great: 0, good: 0, ok: 0, rough: 0 }
-  for (let i = 0; i + 1 < ordered.length; i++) {
-    counts[describeTransition(ordered[i], ordered[i + 1]).quality]++
-  }
-  const seconds = ordered.reduce((s, t) => s + t.seconds, 0)
-  return { counts, seconds, transitions: Math.max(0, ordered.length - 1) }
+// ── Key notation ───────────────────────────────────────────────────────────
+
+/** Open Key (Traktor) puts C major / A minor at 1, where Camelot has 8 */
+function openKey(number: number, letter: "A" | "B"): string {
+  return `${((number + 4) % 12) + 1}${letter === "A" ? "m" : "d"}`
+}
+
+/** Write a Camelot code ("8A") in the chosen notation */
+export function formatKey(code: string, notation: KeyNotation): string {
+  const key = getCamelotKey(code)
+  if (!key || notation === "camelot") return code
+  return notation === "musical" ? key.musical : openKey(key.number, key.letter)
 }
 
 // ── Track names ────────────────────────────────────────────────────────────
@@ -342,7 +393,7 @@ function csvCell(v: string | number, untrusted: boolean): string {
 /** Columns filled from file tags or names */
 const UNTRUSTED_COLUMNS = new Set([1, 2, 10])
 
-export function toCsv(ordered: PlannedTrack[]): string {
+export function toCsv(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES): string {
   const header = [
     "#",
     "Artist",
@@ -357,7 +408,7 @@ export function toCsv(ordered: PlannedTrack[]): string {
     "File",
   ]
   const rows = ordered.map((t, i) => {
-    const tr = i > 0 ? describeTransition(ordered[i - 1], t) : null
+    const tr = i > 0 ? describeTransition(ordered[i - 1], t, rules) : null
     return [
       i + 1,
       t.artist,
@@ -368,7 +419,8 @@ export function toCsv(ordered: PlannedTrack[]): string {
       formatDuration(t.seconds),
       tr ? tr.label : "",
       tr ? `${tr.bpmPercent >= 0 ? "+" : ""}${tr.bpmPercent.toFixed(1)}%${tr.bpmHalfDouble ? " (half/double)" : ""}` : "",
-      t.keyConfidence,
+      // A corrected key reports what the analysis was sure of, not 100
+      t.detected?.keyConfidence ?? t.keyConfidence,
       t.path,
     ]
   })
@@ -390,11 +442,138 @@ export function toM3u(ordered: PlannedTrack[]): string {
   return lines.join("\n") + "\n"
 }
 
-export function toTracklist(ordered: PlannedTrack[]): string {
+export function toTracklist(ordered: PlannedTrack[], notation: KeyNotation = "camelot"): string {
   return ordered
     .map((t, i) => {
       const name = t.artist ? `${t.artist} - ${t.title}` : t.title
-      return `${i + 1}. ${name} [${t.camelot} · ${t.bpm} BPM]`
+      return `${i + 1}. ${name} [${formatKey(t.camelot, notation)} · ${t.bpm} BPM]`
     })
     .join("\n")
+}
+
+// ── Locks, timing and suggestions ──────────────────────────────────────────
+
+/**
+ * Put locked tracks back at their positions around a freshly planned order.
+ * `planned` holds the unlocked ids in their new order; `locks` maps a track
+ * id to the index it is pinned to. Positions past the end are clamped.
+ */
+export function applyLocks(planned: string[], locks: Record<string, number>): string[] {
+  const out = planned.slice()
+  const pinned = Object.entries(locks).sort((a, b) => a[1] - b[1])
+  for (const [id, index] of pinned) out.splice(Math.min(index, out.length), 0, id)
+  return out
+}
+
+/** Start time of every track in seconds, playing each one in full */
+export function startTimes(ordered: PlannedTrack[]): number[] {
+  const out: number[] = []
+  let t = 0
+  for (const track of ordered) {
+    out.push(t)
+    t += track.seconds
+  }
+  return out
+}
+
+/** The `count` tracks from `pool` that mix best out of `from` */
+export function bestNext(
+  from: PlannedTrack,
+  pool: PlannedTrack[],
+  rules: MixRules = DEFAULT_RULES,
+  count = 3
+): { track: PlannedTrack; transition: Transition }[] {
+  // One pass keeping the best few, rather than scoring and sorting the pool
+  const best: { track: PlannedTrack; transition: Transition }[] = []
+  for (const track of pool) {
+    if (track.id === from.id) continue
+    const transition = describeTransition(from, track, rules)
+    if (best.length === count && transition.cost >= best[count - 1].transition.cost) continue
+    best.push({ track, transition })
+    best.sort((a, b) => a.transition.cost - b.transition.cost)
+    if (best.length > count) best.pop()
+  }
+  return best
+}
+
+// ── rekordbox XML ──────────────────────────────────────────────────────────
+
+function xmlAttr(v: string | number): string {
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    // Characters XML 1.0 can't hold at all
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+}
+
+/** rekordbox writes keys as "Am", "F#m", "Db" */
+function rekordboxKey(camelot: string): string {
+  return (getCamelotKey(camelot)?.musical ?? "").replace("♯", "#").replace("♭", "b")
+}
+
+/**
+ * file://localhost URL for a track, from the folder the user added (as typed
+ * into their file manager: "/Users/me/Music/Set" or "C:\Music\Set") and the
+ * track's folder-relative path.
+ */
+export function trackLocation(folder: string, path: string): string {
+  const base = folder.trim().replace(/\\/g, "/").replace(/\/+$/, "")
+  const full = `${base}/${path}`.replace(/^\/+/, "")
+  const encoded = full
+    .split("/")
+    .map((seg, i) => (i === 0 && /^[a-z]:$/i.test(seg) ? seg : encodeURIComponent(seg)))
+    .join("/")
+  return `file://localhost/${encoded}`
+}
+
+const KINDS: Record<string, string> = {
+  mp3: "MP3 File",
+  wav: "WAV File",
+  aif: "AIFF File",
+  aiff: "AIFF File",
+  flac: "FLAC File",
+  m4a: "M4A File",
+  aac: "M4A File",
+  ogg: "OGG File",
+}
+
+/**
+ * rekordbox collection XML with the set as one playlist, carrying the
+ * (possibly corrected) BPM and key. Import it under Preferences > Advanced >
+ * rekordbox xml, then drag the playlist in from the rekordbox xml tree.
+ */
+export function toRekordboxXml(ordered: PlannedTrack[], folder: string, playlistName: string): string {
+  const tracks = ordered.map((t, i) => {
+    const ext = t.fileName.split(".").pop()?.toLowerCase() ?? ""
+    const attrs: [string, string | number][] = [
+      ["TrackID", i + 1],
+      ["Name", t.title],
+      ["Artist", t.artist],
+      ["Kind", KINDS[ext] ?? "Audio File"],
+      ["TotalTime", Math.round(t.seconds)],
+      ["AverageBpm", t.bpm ? t.bpm.toFixed(2) : "0.00"],
+      ["Tonality", rekordboxKey(t.camelot)],
+      ["Location", trackLocation(folder, t.path)],
+    ]
+    return `    <TRACK ${attrs.map(([k, v]) => `${k}="${xmlAttr(v)}"`).join(" ")}/>`
+  })
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<DJ_PLAYLISTS Version="1.0.0">`,
+    `  <PRODUCT Name="TuneTapper Set Planner" Version="1.0" Company="TuneTapper"/>`,
+    `  <COLLECTION Entries="${ordered.length}">`,
+    ...tracks,
+    `  </COLLECTION>`,
+    `  <PLAYLISTS>`,
+    `    <NODE Type="0" Name="ROOT" Count="1">`,
+    `      <NODE Name="${xmlAttr(playlistName)}" Type="1" KeyType="0" Entries="${ordered.length}">`,
+    ...ordered.map((_, i) => `        <TRACK Key="${i + 1}"/>`),
+    `      </NODE>`,
+    `    </NODE>`,
+    `  </PLAYLISTS>`,
+    `</DJ_PLAYLISTS>`,
+    ``,
+  ].join("\n")
 }

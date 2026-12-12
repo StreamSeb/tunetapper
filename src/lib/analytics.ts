@@ -89,6 +89,18 @@ export const analytics = {
     trackEverywhere("set_planner_exported", { format, tracks })
   },
 
+  setPlannerTrackEdited: (field: "key" | "bpm" | "reset") => {
+    trackEverywhere("set_planner_track_edited", { field })
+  },
+
+  setPlannerPlayed: (kind: "track" | "mix") => {
+    trackEverywhere("set_planner_played", { kind })
+  },
+
+  setPlannerSetting: (setting: string, value: string | number) => {
+    trackEverywhere("set_planner_setting", { setting, value })
+  },
+
   // BPM Transition
   bpmTransitionCalculated: (fromBpm: number, toBpm: number) => {
     trackEvent("bpm_transition_calculated", { from_bpm: fromBpm, to_bpm: toBpm })
