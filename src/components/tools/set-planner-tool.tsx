@@ -10,6 +10,7 @@ import {
   ClipboardCopy,
   Download,
   FolderOpen,
+  Headphones,
   ListMusic,
   Loader2,
   Plus,
@@ -24,6 +25,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ToolSupportNote } from "@/components/support-link"
 import { analytics } from "@/lib/analytics"
+import { setPlayer } from "@/lib/set-planner-player"
+import { MixButton, PlayButton, PlayerBar, usePlayerState } from "./set-planner-player"
 import { CAMELOT_KEYS, getCamelotKey } from "@/lib/camelot"
 import { readId3 } from "@/lib/id3"
 import {
@@ -339,17 +342,18 @@ const QUALITY_STYLES: Record<Transition["quality"], { dot: string; text: string;
   rough: { dot: "bg-red-500", text: "text-red-700 dark:text-red-400", word: "Rough" },
 }
 
-function TransitionLine({ t }: { t: Transition }) {
+function TransitionLine({ t, children }: { t: Transition; children?: React.ReactNode }) {
   const q = QUALITY_STYLES[t.quality]
   const pct = Math.abs(t.bpmPercent) < 0.05 ? "±0%" : `${t.bpmPercent > 0 ? "+" : "−"}${Math.abs(t.bpmPercent).toFixed(1)}%`
   return (
-    <div className="flex items-center gap-2 py-0.5 pl-[3.25rem] text-xs sm:pl-[6.5rem]">
+    <div className="flex flex-wrap items-center gap-x-2 py-0.5 pl-[5.75rem] text-xs sm:pl-[8.75rem]">
       <span className={cn("h-1.5 w-1.5 rounded-full", q.dot)} aria-hidden="true" />
       <span className={cn("font-medium", q.text)}>{q.word}</span>
       <span className="text-[var(--muted-foreground)]">
         {t.label} · {pct}
         {t.bpmHalfDouble ? " (half/double time)" : ""}
       </span>
+      {children}
     </div>
   )
 }
@@ -377,6 +381,10 @@ export function SetPlannerTool() {
   const { notation, rules } = prefs
   const [showSettings, setShowSettings] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // Audio stays in memory for this visit only; a reload keeps the analysis,
+  // and re-adding the same files reconnects them without re-analysing
+  const [loadedFiles, setFiles] = useState<Map<string, File>>(() => new Map())
+  const player = usePlayerState()
 
   const [queueSize, setQueueSize] = useState(0)
   const [doneCount, setDoneCount] = useState(0)
@@ -420,7 +428,29 @@ export function SetPlannerTool() {
     }
   }, [prefs])
 
-  useEffect(() => () => poolRef.current?.dispose(), [])
+  useEffect(
+    () => () => {
+      poolRef.current?.dispose()
+      setPlayer.stop()
+    },
+    []
+  )
+
+  // ── Listening ───────────────────────────────────────────────────────────
+  const playTrack = (t: PlannedTrack) => {
+    const file = loadedFiles.get(t.id)
+    if (!file) return
+    if (player.trackId !== t.id || player.mode !== "track") analytics.setPlannerPlayed("track")
+    void setPlayer.playTrack({ id: t.id, bpm: t.bpm, file })
+  }
+
+  const previewMix = (a: PlannedTrack, b: PlannedTrack) => {
+    const fa = loadedFiles.get(a.id)
+    const fb = loadedFiles.get(b.id)
+    if (!fa || !fb) return
+    if (player.trackId !== a.id || player.nextId !== b.id) analytics.setPlannerPlayed("mix")
+    void setPlayer.previewMix({ id: a.id, bpm: a.bpm, file: fa }, { id: b.id, bpm: b.bpm, file: fb })
+  }
 
   // ── Ordering ────────────────────────────────────────────────────────────
   const replan = useCallback(
@@ -483,6 +513,7 @@ export function SetPlannerTool() {
             seconds: result.seconds,
           }
           setTracks((prev) => new Map(prev).set(job.id, track))
+          setFiles((prev) => new Map(prev).set(job.id, job.file))
           batchRef.current.done++
           const ms = performance.now() - started
           setMsPerTrack((prev) => (prev ? prev * 0.7 + ms * 0.3 : ms))
@@ -530,11 +561,13 @@ export function SetPlannerTool() {
       const skippedOther = files.length - audio.length
       const known = new Set([...addedOrder, ...queueRef.current.map((j) => j.id)])
       const fresh: Job[] = []
+      const reconnected = new Map<string, File>()
       let dupes = 0
       for (const f of audio) {
         const id = fileId(f)
         if (known.has(id)) {
-          dupes++
+          if (tracks.has(id) && !loadedFiles.has(id)) reconnected.set(id, f)
+          else dupes++
           continue
         }
         known.add(id)
@@ -545,10 +578,14 @@ export function SetPlannerTool() {
       const overLimit = fresh.length - accepted.length
 
       const notes: string[] = []
-      if (accepted.length === 0 && audio.length === 0)
+      if (fresh.length === 0 && audio.length === 0)
         notes.push("No audio files found. The planner reads MP3, WAV, FLAC, AAC, OGG, M4A and AIFF.")
       if (skippedOther > 0 && audio.length > 0)
         notes.push(`Skipped ${skippedOther} non-audio file${skippedOther === 1 ? "" : "s"}.`)
+      if (reconnected.size > 0) {
+        setFiles((prev) => new Map([...prev, ...reconnected]))
+        notes.push(`${reconnected.size} track${reconnected.size === 1 ? " is" : "s are"} ready to play again.`)
+      }
       if (dupes > 0) notes.push(`${dupes} track${dupes === 1 ? " was" : "s were"} already in the set.`)
       if (overLimit > 0) notes.push(`A set can hold ${MAX_TRACKS} tracks, so ${overLimit} were left out.`)
       if (notes.length) setNotice(notes.join(" "))
@@ -595,6 +632,8 @@ export function SetPlannerTool() {
 
   const clearAll = () => {
     if (busy) cancel()
+    setPlayer.stop()
+    setFiles(new Map())
     setTracks(new Map())
     setAddedOrder([])
     setOrder([])
@@ -620,6 +659,12 @@ export function SetPlannerTool() {
   }
 
   const remove = (id: string) => {
+    if (player.trackId === id || player.nextId === id) setPlayer.stop()
+    setFiles((prev) => {
+      const next = new Map(prev)
+      next.delete(id)
+      return next
+    })
     setTracks((prev) => {
       const next = new Map(prev)
       next.delete(id)
@@ -724,6 +769,7 @@ export function SetPlannerTool() {
   }
 
   const hasTracks = orderedTracks.length > 0
+  const missingAudio = orderedTracks.filter((t) => !loadedFiles.has(t.id)).length
   const remaining = Math.max(0, queueSize - doneCount)
   const etaSeconds = msPerTrack ? Math.round((remaining * msPerTrack) / lanes / 1000) : 0
   const showDropzone = !hasTracks && !busy
@@ -1005,15 +1051,43 @@ export function SetPlannerTool() {
                   )}
                 </div>
 
+                {missingAudio > 0 && !busy && (
+                  <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted-foreground)]">
+                    <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+                    {missingAudio === orderedTracks.length
+                      ? "To listen, add the same files again."
+                      : `${missingAudio} track${missingAudio === 1 ? "" : "s"} can't play until you add the file again.`}{" "}
+                    They&apos;re matched by name and not re-analysed.
+                    <button
+                      type="button"
+                      onClick={() => filesRef.current?.click()}
+                      className="font-medium text-[var(--foreground)] underline underline-offset-2"
+                    >
+                      Add files
+                    </button>
+                  </p>
+                )}
+
                 {/* Track list */}
                 <ol className="mt-3" aria-label="Set order">
                   {orderedTracks.map((t, i) => (
                     <li key={t.id}>
-                      {i > 0 && <TransitionLine t={describeTransition(orderedTracks[i - 1], t, rules)} />}
+                      {i > 0 && (
+                        <TransitionLine t={describeTransition(orderedTracks[i - 1], t, rules)}>
+                          <MixButton
+                            fromId={orderedTracks[i - 1].id}
+                            toId={t.id}
+                            available={loadedFiles.has(orderedTracks[i - 1].id) && loadedFiles.has(t.id)}
+                            state={player}
+                            onPreview={() => previewMix(orderedTracks[i - 1], t)}
+                          />
+                        </TransitionLine>
+                      )}
                       <div className="group flex items-center gap-2 rounded-lg py-1.5 hover:bg-[var(--muted)]/40 sm:gap-3 sm:px-2">
                         <span className="hidden w-6 shrink-0 text-right text-sm tabular-nums text-[var(--muted-foreground)] sm:block">
                           {i + 1}
                         </span>
+                        <PlayButton track={t} file={loadedFiles.get(t.id)} state={player} onPlay={() => playTrack(t)} />
                         <KeyPill
                           track={t}
                           notation={notation}
@@ -1072,6 +1146,8 @@ export function SetPlannerTool() {
                     </li>
                   ))}
                 </ol>
+
+                <PlayerBar tracks={tracks} />
 
                 {/* Actions */}
                 <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
