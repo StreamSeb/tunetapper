@@ -319,6 +319,7 @@ function Segmented<T extends string | number>({
   disabled,
   hint,
   className,
+  compact,
 }: {
   label: string
   value: T | null
@@ -328,9 +329,11 @@ function Segmented<T extends string | number>({
   /** Replaces the selected option's hint */
   hint?: string
   className?: string
+  /** Smaller text for the three-column settings panel */
+  compact?: boolean
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <p className="text-sm font-medium">{label}</p>
       <div
         role="radiogroup"
@@ -347,7 +350,8 @@ function Segmented<T extends string | number>({
             disabled={disabled}
             onClick={() => onChange(o.value)}
             className={cn(
-              "whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-60 sm:px-3 sm:text-sm",
+              "whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-60",
+              compact ? "sm:px-2" : "sm:px-3 sm:text-sm",
               value === o.value ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "hover:bg-[var(--muted)]"
             )}
           >
@@ -1222,9 +1226,10 @@ export function SetPlannerTool() {
                     id="set-planner-settings"
                     className="mt-4 grid gap-4 rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-3 sm:grid-cols-3 sm:p-4"
                   >
-                    <Segmented label="Key display" value={notation} options={NOTATIONS} onChange={changeNotation} />
-                    <Segmented label="Mixing rules" value={rules.style} options={STYLES} onChange={(v) => changeRules({ style: v })} />
+                    <Segmented compact label="Key display" value={notation} options={NOTATIONS} onChange={changeNotation} />
+                    <Segmented compact label="Mixing rules" value={rules.style} options={STYLES} onChange={(v) => changeRules({ style: v })} />
                     <Segmented
+                      compact
                       label="Tempo tolerance"
                       value={rules.tempoTolerance}
                       options={TOLERANCES}
