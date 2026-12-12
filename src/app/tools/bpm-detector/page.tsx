@@ -118,6 +118,17 @@ export default function BpmDetectorPage() {
             <Link href="/tools/key-analyzer">song key finder</Link>.
           </p>
 
+          <h2>Find the BPM of a Whole Playlist</h2>
+          <p>
+            Checking one file at a time gets slow when you are preparing a
+            set. Drop a folder of tracks into the{" "}
+            <Link href="/tools/set-planner">DJ set planner</Link> instead: it
+            reads the BPM and key of every file at once, on your device, sorts
+            them into an order that mixes smoothly, and lets you preview each
+            transition before exporting the playlist to rekordbox, Serato,
+            Traktor or VirtualDJ.
+          </p>
+
           <h2>Find the BPM of a Song Playing on a Speaker</h2>
           <p>
             Point the device at the speaker, start listening, and the tempo

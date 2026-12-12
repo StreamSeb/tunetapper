@@ -446,6 +446,11 @@ export function BpmDetectorTool() {
                 Calculate Bar Duration
               </Link>
             </Button>
+            {fileResult && (
+              <Button variant="outline" asChild>
+                <Link href="/tools/set-planner">Analyse a whole playlist</Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
