@@ -40,6 +40,19 @@ export interface MixRules {
 
 export const DEFAULT_RULES: MixRules = { style: "normal", tempoTolerance: 6 }
 
+export const QUALITY_WORDS: Record<"great" | "good" | "ok" | "rough", string> = {
+  great: "Smooth",
+  good: "Good",
+  ok: "Workable",
+  rough: "Rough",
+}
+
+/** "+1.4%", "−3.0%", or "±0%" for no change */
+export function formatPercent(p: number): string {
+  if (Math.abs(p) < 0.05) return "±0%"
+  return `${p > 0 ? "+" : "−"}${Math.abs(p).toFixed(1)}%`
+}
+
 export type OrderMode = "harmonic" | "energy" | "added"
 
 export type TransitionKind =
@@ -77,7 +90,7 @@ function wheelSteps(a: number, b: number): number {
 const STYLE_COSTS: Record<MixStyle, { boostUp: number; diagonal: number; boostDown: number; lift: number | null; clash: number }> = {
   strict: { boostUp: 6, diagonal: 6, boostDown: 6.5, lift: null, clash: 8 },
   normal: { boostUp: 3, diagonal: 3.5, boostDown: 4, lift: null, clash: 6 },
-  // Energy boosts are the point: +2 and a +7 semitone lift score as good blends
+  // Energy boosts are the point: +2 and +7 (one semitone up) score as good blends
   adventurous: { boostUp: 2, diagonal: 2.5, boostDown: 3, lift: 2.5, clash: 6 },
 }
 
@@ -329,15 +342,6 @@ export function planSet(
   return planHarmonic(tracks, pinned, deadline, rules).map((i) => tracks[i].id)
 }
 
-export function summarizeSet(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES) {
-  const counts = { great: 0, good: 0, ok: 0, rough: 0 }
-  for (let i = 0; i + 1 < ordered.length; i++) {
-    counts[describeTransition(ordered[i], ordered[i + 1], rules).quality]++
-  }
-  const seconds = ordered.reduce((s, t) => s + t.seconds, 0)
-  return { counts, seconds, transitions: Math.max(0, ordered.length - 1) }
-}
-
 // ── Key notation ───────────────────────────────────────────────────────────
 
 /** Open Key (Traktor) puts C major / A minor at 1, where Camelot has 8 */
@@ -415,7 +419,8 @@ export function toCsv(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES):
       formatDuration(t.seconds),
       tr ? tr.label : "",
       tr ? `${tr.bpmPercent >= 0 ? "+" : ""}${tr.bpmPercent.toFixed(1)}%${tr.bpmHalfDouble ? " (half/double)" : ""}` : "",
-      t.keyConfidence,
+      // A corrected key reports what the analysis was sure of, not 100
+      t.detected?.keyConfidence ?? t.keyConfidence,
       t.path,
     ]
   })
@@ -444,4 +449,131 @@ export function toTracklist(ordered: PlannedTrack[], notation: KeyNotation = "ca
       return `${i + 1}. ${name} [${formatKey(t.camelot, notation)} · ${t.bpm} BPM]`
     })
     .join("\n")
+}
+
+// ── Locks, timing and suggestions ──────────────────────────────────────────
+
+/**
+ * Put locked tracks back at their positions around a freshly planned order.
+ * `planned` holds the unlocked ids in their new order; `locks` maps a track
+ * id to the index it is pinned to. Positions past the end are clamped.
+ */
+export function applyLocks(planned: string[], locks: Record<string, number>): string[] {
+  const out = planned.slice()
+  const pinned = Object.entries(locks).sort((a, b) => a[1] - b[1])
+  for (const [id, index] of pinned) out.splice(Math.min(index, out.length), 0, id)
+  return out
+}
+
+/** Start time of every track in seconds, playing each one in full */
+export function startTimes(ordered: PlannedTrack[]): number[] {
+  const out: number[] = []
+  let t = 0
+  for (const track of ordered) {
+    out.push(t)
+    t += track.seconds
+  }
+  return out
+}
+
+/** The `count` tracks from `pool` that mix best out of `from` */
+export function bestNext(
+  from: PlannedTrack,
+  pool: PlannedTrack[],
+  rules: MixRules = DEFAULT_RULES,
+  count = 3
+): { track: PlannedTrack; transition: Transition }[] {
+  // One pass keeping the best few, rather than scoring and sorting the pool
+  const best: { track: PlannedTrack; transition: Transition }[] = []
+  for (const track of pool) {
+    if (track.id === from.id) continue
+    const transition = describeTransition(from, track, rules)
+    if (best.length === count && transition.cost >= best[count - 1].transition.cost) continue
+    best.push({ track, transition })
+    best.sort((a, b) => a.transition.cost - b.transition.cost)
+    if (best.length > count) best.pop()
+  }
+  return best
+}
+
+// ── rekordbox XML ──────────────────────────────────────────────────────────
+
+function xmlAttr(v: string | number): string {
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    // Characters XML 1.0 can't hold at all
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+}
+
+/** rekordbox writes keys as "Am", "F#m", "Db" */
+function rekordboxKey(camelot: string): string {
+  return (getCamelotKey(camelot)?.musical ?? "").replace("♯", "#").replace("♭", "b")
+}
+
+/**
+ * file://localhost URL for a track, from the folder the user added (as typed
+ * into their file manager: "/Users/me/Music/Set" or "C:\Music\Set") and the
+ * track's folder-relative path.
+ */
+export function trackLocation(folder: string, path: string): string {
+  const base = folder.trim().replace(/\\/g, "/").replace(/\/+$/, "")
+  const full = `${base}/${path}`.replace(/^\/+/, "")
+  const encoded = full
+    .split("/")
+    .map((seg, i) => (i === 0 && /^[a-z]:$/i.test(seg) ? seg : encodeURIComponent(seg)))
+    .join("/")
+  return `file://localhost/${encoded}`
+}
+
+const KINDS: Record<string, string> = {
+  mp3: "MP3 File",
+  wav: "WAV File",
+  aif: "AIFF File",
+  aiff: "AIFF File",
+  flac: "FLAC File",
+  m4a: "M4A File",
+  aac: "M4A File",
+  ogg: "OGG File",
+}
+
+/**
+ * rekordbox collection XML with the set as one playlist, carrying the
+ * (possibly corrected) BPM and key. Import it under Preferences > Advanced >
+ * rekordbox xml, then drag the playlist in from the rekordbox xml tree.
+ */
+export function toRekordboxXml(ordered: PlannedTrack[], folder: string, playlistName: string): string {
+  const tracks = ordered.map((t, i) => {
+    const ext = t.fileName.split(".").pop()?.toLowerCase() ?? ""
+    const attrs: [string, string | number][] = [
+      ["TrackID", i + 1],
+      ["Name", t.title],
+      ["Artist", t.artist],
+      ["Kind", KINDS[ext] ?? "Audio File"],
+      ["TotalTime", Math.round(t.seconds)],
+      ["AverageBpm", t.bpm ? t.bpm.toFixed(2) : "0.00"],
+      ["Tonality", rekordboxKey(t.camelot)],
+      ["Location", trackLocation(folder, t.path)],
+    ]
+    return `    <TRACK ${attrs.map(([k, v]) => `${k}="${xmlAttr(v)}"`).join(" ")}/>`
+  })
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<DJ_PLAYLISTS Version="1.0.0">`,
+    `  <PRODUCT Name="TuneTapper Set Planner" Version="1.0" Company="TuneTapper"/>`,
+    `  <COLLECTION Entries="${ordered.length}">`,
+    ...tracks,
+    `  </COLLECTION>`,
+    `  <PLAYLISTS>`,
+    `    <NODE Type="0" Name="ROOT" Count="1">`,
+    `      <NODE Name="${xmlAttr(playlistName)}" Type="1" KeyType="0" Entries="${ordered.length}">`,
+    ...ordered.map((_, i) => `        <TRACK Key="${i + 1}"/>`),
+    `      </NODE>`,
+    `    </NODE>`,
+    `  </PLAYLISTS>`,
+    `</DJ_PLAYLISTS>`,
+    ``,
+  ].join("\n")
 }

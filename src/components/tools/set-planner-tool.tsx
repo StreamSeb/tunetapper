@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -10,6 +11,7 @@ import {
   ClipboardCopy,
   Download,
   FolderOpen,
+  GripVertical,
   Headphones,
   ListMusic,
   Loader2,
@@ -26,19 +28,25 @@ import { Card, CardContent } from "@/components/ui/card"
 import { ToolSupportNote } from "@/components/support-link"
 import { analytics } from "@/lib/analytics"
 import { setPlayer } from "@/lib/set-planner-player"
-import { MixButton, PlayButton, PlayerBar, usePlayerState } from "./set-planner-player"
-import { CAMELOT_KEYS, getCamelotKey } from "@/lib/camelot"
+import { MixButton, PlayButton, PlayerBar } from "./set-planner-player"
+import { LockBadge, RekordboxExport, SetChart, TrackPosition } from "./set-planner-extras"
+import { alternativeBpmFor } from "@/lib/bpm-detection"
+import { CAMELOT_KEYS, camelotColor, getCamelotKey } from "@/lib/camelot"
 import { readId3 } from "@/lib/id3"
 import {
+  applyLocks,
   DEFAULT_RULES,
   describeTransition,
   formatDuration,
   formatKey,
   parseFileName,
   planSet,
-  summarizeSet,
+  formatPercent,
+  QUALITY_WORDS,
+  startTimes,
   toCsv,
   toM3u,
+  toRekordboxXml,
   toTracklist,
   type KeyNotation,
   type MixRules,
@@ -64,6 +72,8 @@ const PREFS_KEY = "tt_set_planner_prefs_v1"
 interface Prefs {
   notation: KeyNotation
   rules: MixRules
+  /** Folder the user's tracks live in, for the rekordbox XML locations */
+  folder?: string
 }
 
 const DEFAULT_PREFS: Prefs = { notation: "camelot", rules: DEFAULT_RULES }
@@ -71,7 +81,14 @@ const DEFAULT_PREFS: Prefs = { notation: "camelot", rules: DEFAULT_RULES }
 function loadPrefs(): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "null") as Partial<Prefs> | null
-    return { ...DEFAULT_PREFS, ...p, rules: { ...DEFAULT_RULES, ...p?.rules } }
+    // Check each value: a stale or hand-edited entry must not break scoring
+    const notation = NOTATIONS.some((n) => n.value === p?.notation) ? p!.notation! : DEFAULT_PREFS.notation
+    const style = STYLES.some((s) => s.value === p?.rules?.style) ? p!.rules!.style : DEFAULT_RULES.style
+    const tempoTolerance = TOLERANCES.some((t) => t.value === p?.rules?.tempoTolerance)
+      ? p!.rules!.tempoTolerance
+      : DEFAULT_RULES.tempoTolerance
+    const folder = typeof p?.folder === "string" ? p.folder : undefined
+    return { notation, rules: { style, tempoTolerance }, folder }
   } catch {
     return DEFAULT_PREFS
   }
@@ -96,6 +113,10 @@ interface Saved {
   mode: OrderMode
   startId: string | null
   custom: boolean
+  /** Track id -> position it is locked to */
+  locks?: Record<string, number>
+  /** Target set length in minutes; 0 = no limit */
+  lengthMin?: number
 }
 
 function loadSaved(): Saved | null {
@@ -128,16 +149,24 @@ function download(name: string, text: string, type: string) {
 
 // ── Small presentational pieces ────────────────────────────────────────────
 
-/** Background and text colour of a key, like its Camelot wheel segment */
-function keyStyle(camelot: string): { className: string; style: React.CSSProperties } {
-  const key = getCamelotKey(camelot)
-  const hue = key ? (key.number - 1) * 30 : 0
-  const minor = key?.letter === "A"
-  return {
-    className: minor ? "text-white" : "text-black",
-    style: { background: minor ? `hsl(${hue}, 72%, 40%)` : `hsl(${hue}, 62%, 62%)` },
-  }
+function keyStyle(camelot: string): React.CSSProperties {
+  const c = camelotColor(camelot)
+  return { background: c.background, color: c.text }
 }
+
+/** Keys for the editor grid: the minor column, then the major column */
+const EDITOR_KEYS = [...CAMELOT_KEYS].sort((a, b) =>
+  a.letter === b.letter ? a.number - b.number : a.letter < b.letter ? -1 : 1
+)
+
+const SET_LENGTHS: { value: number; label: string }[] = [
+  { value: 0, label: "No time limit" },
+  { value: 30, label: "30 min" },
+  { value: 60, label: "1 hour" },
+  { value: 90, label: "1.5 hours" },
+  { value: 120, label: "2 hours" },
+  { value: 180, label: "3 hours" },
+]
 
 /** Key pill coloured like the Camelot wheel segment; opens the track editor */
 function KeyPill({
@@ -152,9 +181,10 @@ function KeyPill({
   onClick: () => void
 }) {
   const key = getCamelotKey(track.camelot)
-  const { className, style } = keyStyle(track.camelot)
+  const style = keyStyle(track.camelot)
   // Sparse or modal tracks score lower; flag only the genuinely unsure ones
-  const low = !track.detected && track.keyConfidence < 40
+  // A corrected key has confidence 100, so only the analysed key is flagged
+  const low = track.keyConfidence < 40
   const label = formatKey(track.camelot, notation)
   return (
     <button
@@ -166,8 +196,7 @@ function KeyPill({
       className={cn(
         "inline-flex h-8 min-w-11 shrink-0 items-center justify-center rounded-md px-1 text-sm font-bold tabular-nums sm:min-w-12",
         "outline-offset-2 transition-shadow hover:ring-2 hover:ring-[var(--ring)]/50 focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-        open && "ring-2 ring-[var(--ring)]",
-        className
+        open && "ring-2 ring-[var(--ring)]"
       )}
       style={style}
     >
@@ -185,6 +214,7 @@ function TrackEditor({
   onBpm,
   onReset,
   onClose,
+  children,
 }: {
   track: PlannedTrack
   notation: KeyNotation
@@ -192,15 +222,17 @@ function TrackEditor({
   onBpm: (bpm: number) => void
   onReset: () => void
   onClose: () => void
+  children?: React.ReactNode
 }) {
-  const [bpmText, setBpmText] = useState(track.bpm ? String(track.bpm) : "")
+  // What the user is typing; null shows the track's current tempo
+  const [draft, setDraft] = useState<string | null>(null)
   const applyBpm = () => {
-    const v = Math.round(parseFloat(bpmText.replace(",", ".")) * 10) / 10
+    if (draft === null) return
+    const v = Math.round(parseFloat(draft.replace(",", ".")) * 10) / 10
     if (v >= 40 && v <= 300 && v !== track.bpm) onBpm(v)
-    else setBpmText(track.bpm ? String(track.bpm) : "")
+    setDraft(null)
   }
   const detected = track.detected
-  const keys = [...CAMELOT_KEYS].sort((a, b) => (a.letter === b.letter ? a.number - b.number : a.letter < b.letter ? -1 : 1))
   return (
     <div
       className="mb-2 mt-1 rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-3 sm:ml-9"
@@ -208,7 +240,7 @@ function TrackEditor({
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-medium">Correct key and tempo</p>
+          <p className="text-sm font-medium">Key and tempo</p>
           <p className="text-xs text-[var(--muted-foreground)]">
             {detected
               ? `Detected ${formatKey(detected.camelot, notation)} · ${detected.bpm || "–"} BPM`
@@ -220,9 +252,8 @@ function TrackEditor({
         </button>
       </div>
       <div role="radiogroup" aria-label="Key" className="mt-3 grid grid-cols-6 gap-1 sm:grid-cols-12">
-        {keys.map((k) => {
+        {EDITOR_KEYS.map((k) => {
           const selected = k.camelot === track.camelot
-          const { className, style } = keyStyle(k.camelot)
           return (
             <button
               key={k.camelot}
@@ -234,10 +265,9 @@ function TrackEditor({
               onClick={() => !selected && onKey(k.camelot)}
               className={cn(
                 "h-8 rounded-md text-xs font-bold tabular-nums transition-[opacity,box-shadow]",
-                selected ? "ring-2 ring-[var(--foreground)] ring-offset-1 ring-offset-[var(--background)]" : "opacity-75 hover:opacity-100",
-                className
+                selected ? "ring-2 ring-[var(--foreground)] ring-offset-1 ring-offset-[var(--background)]" : "opacity-75 hover:opacity-100"
               )}
-              style={style}
+              style={keyStyle(k.camelot)}
             >
               {formatKey(k.camelot, notation)}
             </button>
@@ -250,8 +280,8 @@ function TrackEditor({
           <input
             type="text"
             inputMode="decimal"
-            value={bpmText}
-            onChange={(e) => setBpmText(e.target.value)}
+            value={draft ?? (track.bpm ? String(track.bpm) : "")}
+            onChange={(e) => setDraft(e.target.value)}
             onBlur={applyBpm}
             onKeyDown={(e) => e.key === "Enter" && applyBpm()}
             className="h-8 w-20 rounded-md border border-[var(--input)] bg-[var(--background)] px-2 font-mono text-sm tabular-nums"
@@ -275,26 +305,41 @@ function TrackEditor({
           Mixing out of {formatKey(track.camelot, notation)}
         </Link>
       </div>
+      {children}
     </div>
   )
 }
 
-/** Small segmented control used by the settings panel */
+/** Segmented radio control; `value` null means none is selected */
 function Segmented<T extends string | number>({
   label,
   value,
   options,
   onChange,
+  disabled,
+  hint,
+  className,
+  compact,
 }: {
   label: string
-  value: T
-  options: { value: T; label: string; hint?: string }[]
+  value: T | null
+  options: { value: T; label: string; short?: string; hint?: string }[]
   onChange: (v: T) => void
+  disabled?: boolean
+  /** Replaces the selected option's hint */
+  hint?: string
+  className?: string
+  /** Smaller text for the three-column settings panel */
+  compact?: boolean
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <p className="text-sm font-medium">{label}</p>
-      <div role="radiogroup" aria-label={label} className="grid grid-flow-col auto-cols-fr rounded-lg border border-[var(--border)] p-0.5">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className={cn("grid grid-flow-col auto-cols-fr rounded-lg border border-[var(--border)] p-0.5", className)}
+      >
         {options.map((o) => (
           <button
             key={String(o.value)}
@@ -302,17 +347,26 @@ function Segmented<T extends string | number>({
             role="radio"
             aria-checked={value === o.value}
             title={o.hint}
+            disabled={disabled}
             onClick={() => onChange(o.value)}
             className={cn(
-              "whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors sm:px-3",
+              "whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-60",
+              compact ? "sm:px-2" : "sm:px-3 sm:text-sm",
               value === o.value ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "hover:bg-[var(--muted)]"
             )}
           >
-            {o.label}
+            {o.short ? (
+              <>
+                <span className="sm:hidden">{o.short}</span>
+                <span className="hidden sm:inline">{o.label}</span>
+              </>
+            ) : (
+              o.label
+            )}
           </button>
         ))}
       </div>
-      <p className="text-xs text-[var(--muted-foreground)]">{options.find((o) => o.value === value)?.hint}</p>
+      <p className="text-xs text-[var(--muted-foreground)]">{hint ?? options.find((o) => o.value === value)?.hint}</p>
     </div>
   )
 }
@@ -326,7 +380,7 @@ const NOTATIONS: { value: KeyNotation; label: string; hint: string }[] = [
 const STYLES: { value: MixStyle; label: string; hint: string }[] = [
   { value: "strict", label: "Strict", hint: "Only same key, ±1 and relative count as good mixes" },
   { value: "normal", label: "Normal", hint: "Classic harmonic mixing, with the odd +2 boost" },
-  { value: "adventurous", label: "Adventurous", hint: "Welcomes energy boosts: +2, diagonals and +7 semitone lifts" },
+  { value: "adventurous", label: "Adventurous", hint: "Welcomes energy boosts: +2, diagonals and +7 (a one-semitone lift)" },
 ]
 
 const TOLERANCES: { value: number; label: string; hint: string }[] = [
@@ -335,22 +389,21 @@ const TOLERANCES: { value: number; label: string; hint: string }[] = [
   { value: 10, label: "±10%", hint: "Bigger tempo rides are fine" },
 ]
 
-const QUALITY_STYLES: Record<Transition["quality"], { dot: string; text: string; word: string }> = {
-  great: { dot: "bg-green-500", text: "text-green-700 dark:text-green-400", word: "Smooth" },
-  good: { dot: "bg-sky-500", text: "text-sky-700 dark:text-sky-400", word: "Good" },
-  ok: { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400", word: "Workable" },
-  rough: { dot: "bg-red-500", text: "text-red-700 dark:text-red-400", word: "Rough" },
+const QUALITY_STYLES: Record<Transition["quality"], { dot: string; text: string }> = {
+  great: { dot: "bg-green-500", text: "text-green-700 dark:text-green-400" },
+  good: { dot: "bg-sky-500", text: "text-sky-700 dark:text-sky-400" },
+  ok: { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
+  rough: { dot: "bg-red-500", text: "text-red-700 dark:text-red-400" },
 }
 
 function TransitionLine({ t, children }: { t: Transition; children?: React.ReactNode }) {
   const q = QUALITY_STYLES[t.quality]
-  const pct = Math.abs(t.bpmPercent) < 0.05 ? "±0%" : `${t.bpmPercent > 0 ? "+" : "−"}${Math.abs(t.bpmPercent).toFixed(1)}%`
   return (
-    <div className="flex flex-wrap items-center gap-x-2 py-0.5 pl-[5.75rem] text-xs sm:pl-[8.75rem]">
+    <div className="flex flex-wrap items-center gap-x-2 py-0.5 pl-[4.25rem] text-xs sm:pl-[11rem]">
       <span className={cn("h-1.5 w-1.5 rounded-full", q.dot)} aria-hidden="true" />
-      <span className={cn("font-medium", q.text)}>{q.word}</span>
+      <span className={cn("font-medium", q.text)}>{QUALITY_WORDS[t.quality]}</span>
       <span className="text-[var(--muted-foreground)]">
-        {t.label} · {pct}
+        {t.label} · {formatPercent(t.bpmPercent)}
         {t.bpmHalfDouble ? " (half/double time)" : ""}
       </span>
       {children}
@@ -377,6 +430,16 @@ export function SetPlannerTool() {
   const [mode, setMode] = useState<OrderMode>(saved?.mode ?? "harmonic")
   const [startId, setStartId] = useState<string | null>(saved?.startId ?? null)
   const [custom, setCustom] = useState(saved?.custom ?? false)
+  const [locks, setLocks] = useState<Record<string, number>>(() => saved?.locks ?? {})
+  const [lengthMin, setLengthMin] = useState(saved?.lengthMin ?? 0)
+  const [xmlOpen, setXmlOpen] = useState(false)
+  // Which row is dragged and where it would land; the row's offset is
+  // written straight to the DOM so a move doesn't re-render the list
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
+  const dragRef = useRef<{ from: number; to: number; startY: number; mids: number[]; el: HTMLElement | null } | null>(
+    null
+  )
+  const listRef = useRef<HTMLOListElement>(null)
   const [prefs, setPrefs] = useState(loadPrefs)
   const { notation, rules } = prefs
   const [showSettings, setShowSettings] = useState(false)
@@ -384,7 +447,6 @@ export function SetPlannerTool() {
   // Audio stays in memory for this visit only; a reload keeps the analysis,
   // and re-adding the same files reconnects them without re-analysing
   const [loadedFiles, setFiles] = useState<Map<string, File>>(() => new Map())
-  const player = usePlayerState()
 
   const [queueSize, setQueueSize] = useState(0)
   const [doneCount, setDoneCount] = useState(0)
@@ -412,13 +474,25 @@ export function SetPlannerTool() {
 
   // ── Persist the analysed set (not the audio) for the next visit ─────────
   useEffect(() => {
-    try {
-      const data: Saved = { tracks: addedOrder.map((id) => tracks.get(id)!).filter(Boolean), order, mode, startId, custom }
+    // During a batch, save at most once a second rather than after every track
+    const timer = setTimeout(() => {
+     try {
+      const data: Saved = {
+        tracks: addedOrder.map((id) => tracks.get(id)!).filter(Boolean),
+        order,
+        mode,
+        startId,
+        custom,
+        locks,
+        lengthMin,
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch {
+     } catch {
       // Private mode / storage full: the planner still works for this visit
-    }
-  }, [tracks, addedOrder, order, mode, startId, custom])
+     }
+    }, busy ? 1000 : 0)
+    return () => clearTimeout(timer)
+  }, [busy, tracks, addedOrder, order, mode, startId, custom, locks, lengthMin])
 
   useEffect(() => {
     try {
@@ -440,27 +514,43 @@ export function SetPlannerTool() {
   const playTrack = (t: PlannedTrack) => {
     const file = loadedFiles.get(t.id)
     if (!file) return
-    if (player.trackId !== t.id || player.mode !== "track") analytics.setPlannerPlayed("track")
-    void setPlayer.playTrack({ id: t.id, bpm: t.bpm, file })
+    const p = setPlayer.getState()
+    if (p.trackId !== t.id || p.mode !== "track") analytics.setPlannerPlayed("track")
+    void setPlayer.playTrack({ id: t.id, bpm: t.bpm, seconds: t.seconds, file })
   }
 
   const previewMix = (a: PlannedTrack, b: PlannedTrack) => {
     const fa = loadedFiles.get(a.id)
     const fb = loadedFiles.get(b.id)
     if (!fa || !fb) return
-    if (player.trackId !== a.id || player.nextId !== b.id) analytics.setPlannerPlayed("mix")
-    void setPlayer.previewMix({ id: a.id, bpm: a.bpm, file: fa }, { id: b.id, bpm: b.bpm, file: fb })
+    const p = setPlayer.getState()
+    if (p.trackId !== a.id || p.nextId !== b.id) analytics.setPlannerPlayed("mix")
+    void setPlayer.previewMix(
+      { id: a.id, bpm: a.bpm, seconds: a.seconds, file: fa },
+      { id: b.id, bpm: b.bpm, seconds: b.seconds, file: fb }
+    )
   }
 
   // ── Ordering ────────────────────────────────────────────────────────────
   const replan = useCallback(
-    (all: Map<string, PlannedTrack>, ids: string[], m: OrderMode, start: string | null, r: MixRules) => {
-      const list = ids.map((id) => all.get(id)).filter((t): t is PlannedTrack => Boolean(t))
-      const next = planSet(list, m, start, r)
+    (
+      all: Map<string, PlannedTrack>,
+      ids: string[],
+      m: OrderMode,
+      start: string | null,
+      r: MixRules,
+      lockOverride?: Record<string, number>
+    ) => {
+      // Locked tracks keep their places; the rest are planned around them
+      const lk = Object.fromEntries(
+        Object.entries(lockOverride ?? locks).filter(([id]) => all.has(id) && ids.includes(id))
+      )
+      const list = ids.map((id) => all.get(id)).filter((t): t is PlannedTrack => Boolean(t) && !(t!.id in lk))
+      const next = applyLocks(planSet(list, m, start && !(start in lk) ? start : null, r), lk)
       setOrder(next)
       setCustom(false)
     },
-    []
+    [locks]
   )
 
   const orderedTracks = useMemo(() => {
@@ -481,7 +571,31 @@ export function SetPlannerTool() {
     return out
   }, [order, addedOrder, tracks])
 
-  const summary = useMemo(() => summarizeSet(orderedTracks, rules), [orderedTracks, rules])
+  // Transition into each track (null for the opener), shared by rows and summary
+  const transitions = useMemo(
+    () => orderedTracks.map((t, i) => (i > 0 ? describeTransition(orderedTracks[i - 1], t, rules) : null)),
+    [orderedTracks, rules]
+  )
+  const summary = useMemo(() => {
+    const counts = { great: 0, good: 0, ok: 0, rough: 0 }
+    for (const tr of transitions) if (tr) counts[tr.quality]++
+    return { counts, seconds: orderedTracks.reduce((s, t) => s + t.seconds, 0) }
+  }, [transitions, orderedTracks])
+  const starts = useMemo(() => startTimes(orderedTracks), [orderedTracks])
+  // With a target length, tracks that start after it don't make the set
+  const cutoff = lengthMin * 60
+  const fitCount = useMemo(
+    () => (cutoff > 0 ? starts.filter((s) => s < cutoff).length : starts.length),
+    [starts, cutoff]
+  )
+  const openerOptions = useMemo(() => {
+    const collator = new Intl.Collator()
+    return orderedTracks
+      .map((t) => ({ t, sortKey: t.artist + t.title }))
+      .sort((a, b) => collator.compare(a.sortKey, b.sortKey))
+      .map(({ t }) => t)
+  }, [orderedTracks])
+  const exportTracks = useMemo(() => orderedTracks.slice(0, fitCount), [orderedTracks, fitCount])
 
   // ── Queue runner ────────────────────────────────────────────────────────
   // Plain function on purpose: it only touches refs and state setters, and
@@ -562,12 +676,20 @@ export function SetPlannerTool() {
       const known = new Set([...addedOrder, ...queueRef.current.map((j) => j.id)])
       const fresh: Job[] = []
       const reconnected = new Map<string, File>()
+      // Tracks without audio, by name and size: a copied file gets a new date
+      const silent = new Map<string, string>()
+      for (const id of addedOrder) if (!loadedFiles.has(id)) silent.set(id.slice(0, id.lastIndexOf("|")), id)
       let dupes = 0
       for (const f of audio) {
         const id = fileId(f)
+        const match = silent.get(`${f.name}|${f.size}`)
+        if (match && tracks.has(match)) {
+          reconnected.set(match, f)
+          silent.delete(`${f.name}|${f.size}`)
+          continue
+        }
         if (known.has(id)) {
-          if (tracks.has(id) && !loadedFiles.has(id)) reconnected.set(id, f)
-          else dupes++
+          dupes++
           continue
         }
         known.add(id)
@@ -640,6 +762,7 @@ export function SetPlannerTool() {
     setFailures([])
     setStartId(null)
     setCustom(false)
+    setLocks({})
     setNotice(null)
     setEditingId(null)
     setQueueSize(0)
@@ -648,18 +771,110 @@ export function SetPlannerTool() {
   }
 
   // ── Manual editing ──────────────────────────────────────────────────────
-  const move = (index: number, delta: number) => {
-    const ids = orderedTracks.map((t) => t.id)
-    const j = index + delta
-    if (j < 0 || j >= ids.length) return
-    ;[ids[index], ids[j]] = [ids[j], ids[index]]
+  /** Save a hand-made order; locked tracks are re-pinned where they now sit */
+  const commitOrder = (ids: string[], how: "manual" | "drag" | "suggestion") => {
     setOrder(ids)
-    if (!custom) analytics.setPlannerReordered("manual")
+    setLocks((lk) => {
+      const next: Record<string, number> = {}
+      for (const id of Object.keys(lk)) if (ids.includes(id)) next[id] = ids.indexOf(id)
+      return next
+    })
+    if (!custom) analytics.setPlannerReordered(how)
     setCustom(true)
   }
 
+  const moveTo = (from: number, to: number, how: "manual" | "drag" | "suggestion" = "manual") => {
+    const ids = orderedTracks.map((t) => t.id)
+    if (from === to || to < 0 || to >= ids.length) return
+    const [id] = ids.splice(from, 1)
+    ids.splice(to, 0, id)
+    commitOrder(ids, how)
+  }
+
+  const move = (index: number, delta: number) => moveTo(index, index + delta)
+
+  const unlock = (id: string) =>
+    setLocks((lk) => {
+      if (!(id in lk)) return lk
+      const next = { ...lk }
+      delete next[id]
+      return next
+    })
+
+  const toggleLock = (id: string, index: number) => {
+    if (id in locks) return unlock(id)
+    // A track locked at #1 is the opener, so the "Open with" choice gives way
+    if (index === 0 && startId !== id) setStartId(null)
+    setLocks((lk) => ({ ...lk, [id]: index }))
+  }
+
+  const toggleEditor = (id: string) => setEditingId((cur) => (cur === id ? null : id))
+
+  /** Move `id` to play straight after the track at `index` */
+  const placeNext = (id: string, index: number) => {
+    const from = orderedTracks.findIndex((t) => t.id === id)
+    moveTo(from, from < index ? index : index + 1, "suggestion")
+  }
+
+  // ── Drag to reorder (pointer events, so touch works too) ────────────────
+  const onGripDown = (e: React.PointerEvent, index: number) => {
+    if (e.button !== 0 || busy) return
+    e.preventDefault()
+    // Collapse an open editor first so the rows are measured where they end up
+    if (editingId) flushSync(() => setEditingId(null))
+    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])
+    const mids = rows.map((r) => {
+      const b = r.getBoundingClientRect()
+      return b.top + window.scrollY + b.height / 2
+    })
+    dragRef.current = { from: index, to: index, startY: e.clientY + window.scrollY, mids, el: rows[index] ?? null }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDrag({ from: index, to: index })
+  }
+
+  const onGripMove = (e: React.PointerEvent) => {
+    const d = dragRef.current
+    if (!d) return
+    // Scroll when dragging near the top or bottom edge of the window
+    if (e.clientY < 70) window.scrollBy(0, -12)
+    else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 12)
+    const y = e.clientY + window.scrollY
+    let to = d.mids.filter((m) => m < y).length
+    if (to > d.from) to -= 1
+    if (d.el) d.el.style.transform = `translateY(${y - d.startY}px)`
+    to = Math.max(0, Math.min(to, d.mids.length - 1))
+    if (to !== d.to) {
+      d.to = to
+      setDrag({ from: d.from, to })
+    }
+  }
+
+  const onGripUp = () => {
+    // Read the ref: the last move may not have re-rendered yet
+    const d = dragRef.current
+    dragRef.current = null
+    if (d?.el) d.el.style.transform = ""
+    setDrag(null)
+    if (d && d.to !== d.from) moveTo(d.from, d.to, "drag")
+  }
+
+  const onGripKey = (e: React.KeyboardEvent, index: number) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault()
+      move(index, e.key === "ArrowUp" ? -1 : 1)
+    }
+  }
+
   const remove = (id: string) => {
-    if (player.trackId === id || player.nextId === id) setPlayer.stop()
+    const p = setPlayer.getState()
+    if (p.trackId === id || p.nextId === id) setPlayer.stop()
+    // Tracks below move up one, so their locks follow
+    const removedAt = orderedTracks.findIndex((t) => t.id === id)
+    setLocks((lk) => {
+      const next: Record<string, number> = {}
+      for (const [k, v] of Object.entries(lk)) if (k !== id) next[k] = v > removedAt ? v - 1 : v
+      return next
+    })
     setFiles((prev) => {
       const next = new Map(prev)
       next.delete(id)
@@ -685,7 +900,10 @@ export function SetPlannerTool() {
   const changeStart = (id: string) => {
     const s = id || null
     setStartId(s)
-    replan(tracks, addedOrder, mode, s, rules)
+    // The chosen opener wins over any lock on position #1 or on itself
+    const lk = s ? Object.fromEntries(Object.entries(locks).filter(([k, v]) => k !== s && v !== 0)) : locks
+    if (s) setLocks(lk)
+    replan(tracks, addedOrder, mode, s, rules, lk)
   }
 
   const changeNotation = (n: KeyNotation) => {
@@ -703,52 +921,58 @@ export function SetPlannerTool() {
   }
 
   // ── Correcting key and tempo ────────────────────────────────────────────
-  const editTrack = (id: string, patch: Partial<PlannedTrack> | "reset", field: "key" | "bpm" | "reset") => {
-    const t = tracks.get(id)
-    if (!t) return
-    let next: PlannedTrack
-    if (patch === "reset") {
-      if (!t.detected) return
-      const { detected, ...rest } = t
-      next = { ...rest, ...detected }
-    } else {
-      const detected = t.detected ?? {
-        camelot: t.camelot,
-        musicalName: t.musicalName,
-        keyConfidence: t.keyConfidence,
-        bpm: t.bpm,
-        alternativeBpm: t.alternativeBpm,
-      }
-      next = { ...t, ...patch, detected }
-    }
-    const all = new Map(tracks).set(id, next)
-    setTracks(all)
+  const replaceTrack = (next: PlannedTrack, field: "key" | "bpm" | "reset") => {
     analytics.setPlannerTrackEdited(field)
-    if (!custom && !busy) replan(all, addedOrder, mode, startId, rules)
+    if (busy) {
+      // Results are still arriving: update in place and re-plan when the batch ends
+      setTracks((prev) => new Map(prev).set(next.id, next))
+      return
+    }
+    const all = new Map(tracks).set(next.id, next)
+    setTracks(all)
+    if (!custom) replan(all, addedOrder, mode, startId, rules)
   }
 
-  const setKey = (id: string, camelot: string) =>
-    editTrack(id, { camelot, musicalName: getCamelotKey(camelot)?.musical ?? camelot, keyConfidence: 100 }, "key")
+  /** Apply a correction, remembering what the analysis found the first time */
+  const correctTrack = (t: PlannedTrack, patch: Partial<PlannedTrack>, field: "key" | "bpm") => {
+    const { camelot, musicalName, keyConfidence, bpm, alternativeBpm } = t
+    const detected = t.detected ?? { camelot, musicalName, keyConfidence, bpm, alternativeBpm }
+    replaceTrack({ ...t, ...patch, detected }, field)
+  }
 
-  const setBpm = (id: string, bpm: number) =>
-    editTrack(id, { bpm, alternativeBpm: Math.round((bpm >= 100 ? bpm / 2 : bpm * 2) * 10) / 10 }, "bpm")
+  const setKey = (t: PlannedTrack, camelot: string) =>
+    correctTrack(t, { camelot, musicalName: getCamelotKey(camelot)?.musical ?? camelot, keyConfidence: 100 }, "key")
+
+  const setBpm = (t: PlannedTrack, bpm: number) => correctTrack(t, { bpm, alternativeBpm: alternativeBpmFor(bpm) }, "bpm")
+
+  const resetTrack = (t: PlannedTrack) => {
+    if (!t.detected) return
+    const { detected, ...rest } = t
+    replaceTrack({ ...rest, ...detected }, "reset")
+  }
 
   // ── Export ──────────────────────────────────────────────────────────────
   const stamp = () => new Date().toISOString().slice(0, 10)
   const exportCsv = () => {
-    download(`dj-set-${stamp()}.csv`, toCsv(orderedTracks, rules), "text/csv;charset=utf-8")
-    analytics.setPlannerExported("csv", orderedTracks.length)
+    download(`dj-set-${stamp()}.csv`, toCsv(exportTracks, rules), "text/csv;charset=utf-8")
+    analytics.setPlannerExported("csv", exportTracks.length)
   }
   const exportM3u = () => {
-    download(`dj-set-${stamp()}.m3u8`, toM3u(orderedTracks), "audio/x-mpegurl;charset=utf-8")
-    analytics.setPlannerExported("m3u", orderedTracks.length)
+    download(`dj-set-${stamp()}.m3u8`, toM3u(exportTracks), "audio/x-mpegurl;charset=utf-8")
+    analytics.setPlannerExported("m3u", exportTracks.length)
+  }
+  const exportXml = (folder: string) => {
+    const xml = toRekordboxXml(exportTracks, folder, `TuneTapper set ${stamp()}`)
+    download(`dj-set-${stamp()}-rekordbox.xml`, xml, "application/xml;charset=utf-8")
+    analytics.setPlannerExported("rekordbox_xml", exportTracks.length)
+    setXmlOpen(false)
   }
   const copyList = async () => {
     try {
-      await navigator.clipboard.writeText(toTracklist(orderedTracks, notation))
+      await navigator.clipboard.writeText(toTracklist(exportTracks, notation))
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-      analytics.setPlannerExported("clipboard", orderedTracks.length)
+      analytics.setPlannerExported("clipboard", exportTracks.length)
     } catch {
       setNotice("Couldn't copy to the clipboard in this browser. Use the CSV export instead.")
     }
@@ -769,7 +993,10 @@ export function SetPlannerTool() {
   }
 
   const hasTracks = orderedTracks.length > 0
-  const missingAudio = orderedTracks.filter((t) => !loadedFiles.has(t.id)).length
+  const missingAudio = useMemo(
+    () => orderedTracks.filter((t) => !loadedFiles.has(t.id)).length,
+    [orderedTracks, loadedFiles]
+  )
   const remaining = Math.max(0, queueSize - doneCount)
   const etaSeconds = msPerTrack ? Math.round((remaining * msPerTrack) / lanes / 1000) : 0
   const showDropzone = !hasTracks && !busy
@@ -953,39 +1180,15 @@ export function SetPlannerTool() {
               <CardContent className="px-3 pt-5 sm:px-6">
                 {/* Controls */}
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                  <div className="space-y-1.5">
-                    <p className="text-sm font-medium">Order</p>
-                    <div
-                      role="radiogroup"
-                      aria-label="Order"
-                      className="grid w-full grid-cols-3 rounded-lg border border-[var(--border)] p-0.5 sm:inline-grid sm:w-auto"
-                    >
-                      {MODES.map((m) => (
-                        <button
-                          key={m.value}
-                          role="radio"
-                          aria-checked={!custom && mode === m.value}
-                          title={m.hint}
-                          disabled={busy}
-                          onClick={() => changeMode(m.value)}
-                          className={cn(
-                            "whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-60 sm:px-3 sm:text-sm",
-                            !custom && mode === m.value
-                              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
-                              : "hover:bg-[var(--muted)]"
-                          )}
-                        >
-                          <span className="sm:hidden">{m.short}</span>
-                          <span className="hidden sm:inline">{m.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-xs text-[var(--muted-foreground)]">
-                      {custom
-                        ? "Your own order. Pick a mode to sort again."
-                        : MODES.find((m) => m.value === mode)?.hint}
-                    </p>
-                  </div>
+                  <Segmented
+                    label="Order"
+                    value={custom ? null : mode}
+                    options={MODES}
+                    onChange={changeMode}
+                    disabled={busy}
+                    hint={custom ? "Your own order. Pick a mode to sort again." : undefined}
+                    className="w-full sm:inline-grid sm:w-auto"
+                  />
                   <div className="flex items-end gap-2">
                   <label className="flex-1 space-y-1.5 lg:w-64 lg:flex-none">
                     <span className="block text-sm font-medium">Open with</span>
@@ -996,9 +1199,7 @@ export function SetPlannerTool() {
                       className="h-9 w-full rounded-md border border-[var(--input)] bg-[var(--background)] px-2 text-sm disabled:opacity-60"
                     >
                       <option value="">Let the planner choose</option>
-                      {[...orderedTracks]
-                        .sort((a, b) => (a.artist + a.title).localeCompare(b.artist + b.title))
-                        .map((t) => (
+                      {openerOptions.map((t) => (
                           <option key={t.id} value={t.id}>
                             {formatKey(t.camelot, notation)} · {t.bpm || "–"} · {t.artist ? `${t.artist} - ` : ""}
                             {t.title}
@@ -1025,9 +1226,10 @@ export function SetPlannerTool() {
                     id="set-planner-settings"
                     className="mt-4 grid gap-4 rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-3 sm:grid-cols-3 sm:p-4"
                   >
-                    <Segmented label="Key display" value={notation} options={NOTATIONS} onChange={changeNotation} />
-                    <Segmented label="Mixing rules" value={rules.style} options={STYLES} onChange={(v) => changeRules({ style: v })} />
+                    <Segmented compact label="Key display" value={notation} options={NOTATIONS} onChange={changeNotation} />
+                    <Segmented compact label="Mixing rules" value={rules.style} options={STYLES} onChange={(v) => changeRules({ style: v })} />
                     <Segmented
+                      compact
                       label="Tempo tolerance"
                       value={rules.tempoTolerance}
                       options={TOLERANCES}
@@ -1041,15 +1243,34 @@ export function SetPlannerTool() {
                   <span>
                     <strong>{orderedTracks.length}</strong> tracks · <strong>{formatDuration(summary.seconds)}</strong>
                   </span>
+                  <label className="inline-flex items-center gap-1.5 text-[var(--muted-foreground)]">
+                    <span className="sr-only">Set length</span>
+                    <select
+                      value={lengthMin}
+                      onChange={(e) => {
+                        setLengthMin(Number(e.target.value))
+                        analytics.setPlannerSetting("length", Number(e.target.value))
+                      }}
+                      className="h-7 rounded-md border border-[var(--input)] bg-[var(--background)] px-1.5 text-sm text-[var(--foreground)]"
+                    >
+                      {SET_LENGTHS.map((l) => (
+                        <option key={l.value} value={l.value}>
+                          {l.value ? `Fit to ${l.label}` : l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {(["great", "good", "ok", "rough"] as const).map((q) =>
                     summary.counts[q] > 0 ? (
                       <span key={q} className="inline-flex items-center gap-1.5">
                         <span className={cn("h-2 w-2 rounded-full", QUALITY_STYLES[q].dot)} aria-hidden="true" />
-                        {summary.counts[q]} {QUALITY_STYLES[q].word.toLowerCase()}
+                        {summary.counts[q]} {QUALITY_WORDS[q].toLowerCase()}
                       </span>
                     ) : null
                   )}
                 </div>
+
+                <SetChart tracks={orderedTracks} starts={starts} total={summary.seconds} cutoff={cutoff} notation={notation} />
 
                 {missingAudio > 0 && !busy && (
                   <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted-foreground)]">
@@ -1057,7 +1278,7 @@ export function SetPlannerTool() {
                     {missingAudio === orderedTracks.length
                       ? "To listen, add the same files again."
                       : `${missingAudio} track${missingAudio === 1 ? "" : "s"} can't play until you add the file again.`}{" "}
-                    They&apos;re matched by name and not re-analysed.
+                    They&apos;re matched by file name and size, and not re-analysed.
                     <button
                       type="button"
                       onClick={() => filesRef.current?.click()}
@@ -1069,43 +1290,90 @@ export function SetPlannerTool() {
                 )}
 
                 {/* Track list */}
-                <ol className="mt-3" aria-label="Set order">
+                <ol className="mt-3" aria-label="Set order" ref={listRef}>
                   {orderedTracks.map((t, i) => (
-                    <li key={t.id}>
+                    <li
+                      key={t.id}
+                      className={cn(
+                        "relative",
+                        cutoff > 0 && i >= fitCount && "[&>:not([data-divider])]:opacity-50",
+                        drag?.from === i && "z-10"
+                      )}
+                    >
+                      {cutoff > 0 && i === fitCount && (
+                        <div data-divider className="my-2 flex items-center gap-3 text-xs font-medium text-[var(--muted-foreground)]">
+                          <span className="h-px flex-1 bg-[var(--border)]" />
+                          {formatDuration(cutoff)} set ends here · {orderedTracks.length - fitCount} track
+                          {orderedTracks.length - fitCount === 1 ? "" : "s"} left out of exports
+                          <span className="h-px flex-1 bg-[var(--border)]" />
+                        </div>
+                      )}
+                      {drag && drag.to === i && drag.to < drag.from && (
+                        <div className="absolute inset-x-0 top-0 z-20 h-0.5 rounded bg-[var(--primary)]" aria-hidden="true" />
+                      )}
+                      {drag && drag.to === i && drag.to > drag.from && (
+                        <div className="absolute inset-x-0 bottom-0 z-20 h-0.5 rounded bg-[var(--primary)]" aria-hidden="true" />
+                      )}
                       {i > 0 && (
-                        <TransitionLine t={describeTransition(orderedTracks[i - 1], t, rules)}>
+                        <TransitionLine t={transitions[i]!}>
                           <MixButton
                             fromId={orderedTracks[i - 1].id}
                             toId={t.id}
                             available={loadedFiles.has(orderedTracks[i - 1].id) && loadedFiles.has(t.id)}
-                            state={player}
                             onPreview={() => previewMix(orderedTracks[i - 1], t)}
                           />
                         </TransitionLine>
                       )}
-                      <div className="group flex items-center gap-2 rounded-lg py-1.5 hover:bg-[var(--muted)]/40 sm:gap-3 sm:px-2">
-                        <span className="hidden w-6 shrink-0 text-right text-sm tabular-nums text-[var(--muted-foreground)] sm:block">
-                          {i + 1}
+                      <div
+                        data-row
+                        className={cn(
+                          "group flex items-center gap-2 rounded-lg py-1.5 hover:bg-[var(--muted)]/40 sm:gap-3 sm:px-2",
+                          drag?.from === i && "bg-[var(--background)] shadow-lg ring-1 ring-[var(--border)]"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onPointerDown={(e) => onGripDown(e, i)}
+                          onPointerMove={onGripMove}
+                          onPointerUp={onGripUp}
+                          onPointerCancel={onGripUp}
+                          onKeyDown={(e) => onGripKey(e, i)}
+                          aria-label={`Reorder ${t.title}: drag, or use the arrow keys`}
+                          title="Drag to reorder"
+                          className="-mx-1 flex h-8 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-[var(--muted-foreground)]/60 hover:text-[var(--foreground)] active:cursor-grabbing"
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </button>
+                        <span className="hidden w-6 shrink-0 items-center justify-end text-sm tabular-nums text-[var(--muted-foreground)] sm:flex">
+                          {t.id in locks ? (
+                            <LockBadge onClick={() => toggleLock(t.id, i)} title={`Locked at #${i + 1}. Click to unlock`} />
+                          ) : (
+                            i + 1
+                          )}
                         </span>
-                        <PlayButton track={t} file={loadedFiles.get(t.id)} state={player} onPlay={() => playTrack(t)} />
+                        <PlayButton track={t} file={loadedFiles.get(t.id)} onPlay={() => playTrack(t)} />
                         <KeyPill
                           track={t}
                           notation={notation}
                           open={editingId === t.id}
-                          onClick={() => setEditingId((id) => (id === t.id ? null : t.id))}
+                          onClick={() => toggleEditor(t.id)}
                         />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium" title={t.path}>
                             {t.title}
                           </p>
                           <p className="truncate text-xs text-[var(--muted-foreground)]">
+                            <span className="tabular-nums" title="Starts at, playing each track in full">
+                              {formatDuration(starts[i])}
+                            </span>
+                            {" · "}
                             {t.artist || t.fileName}
-                            <span className="sm:hidden"> · {formatDuration(t.seconds)}</span>
+                            {t.id in locks && <span className="sm:hidden"> · locked</span>}
                           </p>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setEditingId((id) => (id === t.id ? null : t.id))}
+                          onClick={() => toggleEditor(t.id)}
                           className="w-11 shrink-0 rounded-md text-right font-mono text-sm tabular-nums hover:bg-[var(--muted)] sm:w-14 sm:px-1"
                           aria-label={`Tempo ${t.bpm || "unknown"} BPM. Edit key and tempo`}
                           title={t.bpm ? `or ${t.alternativeBpm} BPM · click to correct` : "No steady beat found · click to set"}
@@ -1116,16 +1384,18 @@ export function SetPlannerTool() {
                           {formatDuration(t.seconds)}
                         </span>
                         <div className="flex shrink-0 items-center">
-                          <IconButton label={`Move ${t.title} up`} disabled={i === 0} onClick={() => move(i, -1)}>
-                            <ArrowUp className="h-4 w-4" />
-                          </IconButton>
-                          <IconButton
-                            label={`Move ${t.title} down`}
-                            disabled={i === orderedTracks.length - 1}
-                            onClick={() => move(i, 1)}
-                          >
-                            <ArrowDown className="h-4 w-4" />
-                          </IconButton>
+                          <span className="hidden sm:contents">
+                            <IconButton label={`Move ${t.title} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+                              <ArrowUp className="h-4 w-4" />
+                            </IconButton>
+                            <IconButton
+                              label={`Move ${t.title} down`}
+                              disabled={i === orderedTracks.length - 1}
+                              onClick={() => move(i, 1)}
+                            >
+                              <ArrowDown className="h-4 w-4" />
+                            </IconButton>
+                          </span>
                           <IconButton label={`Remove ${t.title}`} onClick={() => remove(t.id)}>
                             <Trash2 className="h-4 w-4" />
                           </IconButton>
@@ -1133,15 +1403,25 @@ export function SetPlannerTool() {
                       </div>
                       {editingId === t.id && (
                         <TrackEditor
-                          // Remount when the tempo changes so the field shows the new value
-                          key={t.bpm}
                           track={t}
                           notation={notation}
-                          onKey={(k) => setKey(t.id, k)}
-                          onBpm={(b) => setBpm(t.id, b)}
-                          onReset={() => editTrack(t.id, "reset", "reset")}
+                          onKey={(k) => setKey(t, k)}
+                          onBpm={(b) => setBpm(t, b)}
+                          onReset={() => resetTrack(t)}
                           onClose={() => setEditingId(null)}
-                        />
+                        >
+                          <TrackPosition
+                            track={t}
+                            index={i}
+                            locked={t.id in locks}
+                            onLock={() => toggleLock(t.id, i)}
+                            pool={orderedTracks}
+                            nextId={orderedTracks[i + 1]?.id ?? null}
+                            rules={rules}
+                            notation={notation}
+                            onPlaceNext={(id) => placeNext(id, i)}
+                          />
+                        </TrackEditor>
                       )}
                     </li>
                   ))}
@@ -1157,6 +1437,9 @@ export function SetPlannerTool() {
                   <Button variant="outline" onClick={exportM3u} disabled={busy} title="Playlist file for rekordbox, Serato, Traktor or VirtualDJ">
                     <Download className="mr-2 h-4 w-4" /> Export M3U playlist
                   </Button>
+                  <Button variant="outline" onClick={() => setXmlOpen((v) => !v)} disabled={busy} aria-expanded={xmlOpen}>
+                    <Download className="mr-2 h-4 w-4" /> Export for rekordbox
+                  </Button>
                   <Button variant="outline" onClick={copyList} disabled={busy}>
                     {copied ? <Check className="mr-2 h-4 w-4" /> : <ClipboardCopy className="mr-2 h-4 w-4" />}
                     {copied ? "Copied" : "Copy tracklist"}
@@ -1168,6 +1451,21 @@ export function SetPlannerTool() {
                     <Trash2 className="mr-2 h-4 w-4" /> Clear set
                   </Button>
                 </div>
+                {xmlOpen && (
+                  <RekordboxExport
+                    folder={prefs.folder ?? ""}
+                    onExport={(folder) => {
+                      setPrefs((p) => ({ ...p, folder }))
+                      exportXml(folder)
+                    }}
+                    onClose={() => setXmlOpen(false)}
+                  />
+                )}
+                {cutoff > 0 && fitCount < orderedTracks.length && (
+                  <p className="mt-2 text-xs text-[var(--muted-foreground)]">
+                    Exports include the {fitCount} tracks that start within {SET_LENGTHS.find((l) => l.value === lengthMin)?.label}.
+                  </p>
+                )}
               </CardContent>
             </Card>
           )}
