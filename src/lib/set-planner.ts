@@ -445,3 +445,124 @@ export function toTracklist(ordered: PlannedTrack[], notation: KeyNotation = "ca
     })
     .join("\n")
 }
+
+// ── Locks, timing and suggestions ──────────────────────────────────────────
+
+/**
+ * Put locked tracks back at their positions around a freshly planned order.
+ * `planned` holds the unlocked ids in their new order; `locks` maps a track
+ * id to the index it is pinned to. Positions past the end are clamped.
+ */
+export function applyLocks(planned: string[], locks: Record<string, number>): string[] {
+  const out = planned.slice()
+  const pinned = Object.entries(locks).sort((a, b) => a[1] - b[1])
+  for (const [id, index] of pinned) out.splice(Math.min(index, out.length), 0, id)
+  return out
+}
+
+/** Start time of every track in seconds, playing each one in full */
+export function startTimes(ordered: PlannedTrack[]): number[] {
+  const out: number[] = []
+  let t = 0
+  for (const track of ordered) {
+    out.push(t)
+    t += track.seconds
+  }
+  return out
+}
+
+/** The `count` tracks from `pool` that mix best out of `from` */
+export function bestNext(
+  from: PlannedTrack,
+  pool: PlannedTrack[],
+  rules: MixRules = DEFAULT_RULES,
+  count = 3
+): { track: PlannedTrack; transition: Transition }[] {
+  return pool
+    .filter((t) => t.id !== from.id)
+    .map((track) => ({ track, transition: describeTransition(from, track, rules) }))
+    .sort((a, b) => a.transition.cost - b.transition.cost)
+    .slice(0, count)
+}
+
+// ── rekordbox XML ──────────────────────────────────────────────────────────
+
+function xmlAttr(v: string | number): string {
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    // Characters XML 1.0 can't hold at all
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+}
+
+/** rekordbox writes keys as "Am", "F#m", "Db" */
+function rekordboxKey(camelot: string): string {
+  return (getCamelotKey(camelot)?.musical ?? "").replace("♯", "#").replace("♭", "b")
+}
+
+/**
+ * file://localhost URL for a track, from the folder the user added (as typed
+ * into their file manager: "/Users/me/Music/Set" or "C:\Music\Set") and the
+ * track's folder-relative path.
+ */
+export function trackLocation(folder: string, path: string): string {
+  const base = folder.trim().replace(/\\/g, "/").replace(/\/+$/, "")
+  const full = `${base}/${path}`.replace(/^\/+/, "")
+  const encoded = full
+    .split("/")
+    .map((seg, i) => (i === 0 && /^[a-z]:$/i.test(seg) ? seg : encodeURIComponent(seg)))
+    .join("/")
+  return `file://localhost/${encoded}`
+}
+
+const KINDS: Record<string, string> = {
+  mp3: "MP3 File",
+  wav: "WAV File",
+  aif: "AIFF File",
+  aiff: "AIFF File",
+  flac: "FLAC File",
+  m4a: "M4A File",
+  aac: "M4A File",
+  ogg: "OGG File",
+}
+
+/**
+ * rekordbox collection XML with the set as one playlist, carrying the
+ * (possibly corrected) BPM and key. Import it under Preferences > Advanced >
+ * rekordbox xml, then drag the playlist in from the rekordbox xml tree.
+ */
+export function toRekordboxXml(ordered: PlannedTrack[], folder: string, playlistName: string): string {
+  const tracks = ordered.map((t, i) => {
+    const ext = t.fileName.split(".").pop()?.toLowerCase() ?? ""
+    const attrs: [string, string | number][] = [
+      ["TrackID", i + 1],
+      ["Name", t.title],
+      ["Artist", t.artist],
+      ["Kind", KINDS[ext] ?? "Audio File"],
+      ["TotalTime", Math.round(t.seconds)],
+      ["AverageBpm", t.bpm ? t.bpm.toFixed(2) : "0.00"],
+      ["Tonality", rekordboxKey(t.camelot)],
+      ["Location", trackLocation(folder, t.path)],
+    ]
+    return `    <TRACK ${attrs.map(([k, v]) => `${k}="${xmlAttr(v)}"`).join(" ")}/>`
+  })
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<DJ_PLAYLISTS Version="1.0.0">`,
+    `  <PRODUCT Name="TuneTapper Set Planner" Version="1.0" Company="TuneTapper"/>`,
+    `  <COLLECTION Entries="${ordered.length}">`,
+    ...tracks,
+    `  </COLLECTION>`,
+    `  <PLAYLISTS>`,
+    `    <NODE Type="0" Name="ROOT" Count="1">`,
+    `      <NODE Name="${xmlAttr(playlistName)}" Type="1" KeyType="0" Entries="${ordered.length}">`,
+    ...ordered.map((_, i) => `        <TRACK Key="${i + 1}"/>`),
+    `      </NODE>`,
+    `    </NODE>`,
+    `  </PLAYLISTS>`,
+    `</DJ_PLAYLISTS>`,
+    ``,
+  ].join("\n")
+}
