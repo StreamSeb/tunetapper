@@ -433,7 +433,7 @@ export function BpmDetectorTool() {
         <Card className="mb-8">
           <CardHeader>
             <CardTitle>Use {shownBpm} BPM</CardTitle>
-            <CardDescription>Continue to other tools with this tempo</CardDescription>
+            <CardDescription>Continue to other tools with this tempo, or analyse a whole playlist</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
             <Button asChild>
