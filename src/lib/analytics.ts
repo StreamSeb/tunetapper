@@ -93,6 +93,10 @@ export const analytics = {
     trackEverywhere("set_planner_track_edited", { field })
   },
 
+  setPlannerPlayed: (kind: "track" | "mix") => {
+    trackEverywhere("set_planner_played", { kind })
+  },
+
   setPlannerSetting: (setting: string, value: string | number) => {
     trackEverywhere("set_planner_setting", { setting, value })
   },
