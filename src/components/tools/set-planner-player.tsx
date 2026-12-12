@@ -92,6 +92,7 @@ export function MixButton({
       type="button"
       onClick={onPreview}
       title="Hear the end of this track fade into the next, tempo-matched"
+      aria-label={active && state.playing ? "Pause mix preview" : "Preview mix"}
       className={cn(
         "ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
@@ -107,7 +108,11 @@ export function MixButton({
       ) : (
         <Headphones className="h-3 w-3" />
       )}
-      {active && state.playing ? "Pause" : "Preview mix"}
+      {active && state.playing ? "Pause" : (
+        <>
+          Preview<span className="hidden sm:inline"> mix</span>
+        </>
+      )}
     </button>
   )
 }
@@ -158,7 +163,7 @@ export function PlayerBar({ tracks }: { tracks: Map<string, PlannedTrack> }) {
                 ? state.error
                 : mix
                   ? matched
-                    ? `Next track at ${Math.round(b!.bpm * state.tempoRatio * 10) / 10} BPM (${state.tempoRatio > 1 ? "+" : "−"}${Math.abs((state.tempoRatio - 1) * 100).toFixed(1)}%), keylock on. Tempo-matched, not beat-aligned.`
+                    ? `Matched to ${Math.round(b!.bpm * state.tempoRatio * 10) / 10} BPM (${state.tempoRatio > 1 ? "+" : "−"}${Math.abs((state.tempoRatio - 1) * 100).toFixed(1)}%), keylock on, not beat-aligned`
                     : "Not tempo-matched: the tempos are too far apart or unknown."
                   : a?.artist || a?.fileName}
             </p>

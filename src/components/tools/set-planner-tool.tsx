@@ -360,7 +360,7 @@ function TransitionLine({ t, children }: { t: Transition; children?: React.React
   const q = QUALITY_STYLES[t.quality]
   const pct = Math.abs(t.bpmPercent) < 0.05 ? "±0%" : `${t.bpmPercent > 0 ? "+" : "−"}${Math.abs(t.bpmPercent).toFixed(1)}%`
   return (
-    <div className="flex flex-wrap items-center gap-x-2 py-0.5 pl-[7.5rem] text-xs sm:pl-[11rem]">
+    <div className="flex flex-wrap items-center gap-x-2 py-0.5 pl-[4.25rem] text-xs sm:pl-[11rem]">
       <span className={cn("h-1.5 w-1.5 rounded-full", q.dot)} aria-hidden="true" />
       <span className={cn("font-medium", q.text)}>{q.word}</span>
       <span className="text-[var(--muted-foreground)]">
@@ -1362,7 +1362,7 @@ export function SetPlannerTool() {
                     <Download className="mr-2 h-4 w-4" /> Export M3U playlist
                   </Button>
                   <Button variant="outline" onClick={() => setXmlOpen((v) => !v)} disabled={busy} aria-expanded={xmlOpen}>
-                    <Download className="mr-2 h-4 w-4" /> rekordbox XML
+                    <Download className="mr-2 h-4 w-4" /> Export for rekordbox
                   </Button>
                   <Button variant="outline" onClick={copyList} disabled={busy}>
                     {copied ? <Check className="mr-2 h-4 w-4" /> : <ClipboardCopy className="mr-2 h-4 w-4" />}

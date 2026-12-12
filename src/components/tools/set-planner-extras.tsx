@@ -79,12 +79,7 @@ export function SetChart({
           <rect x={cutX} y={PAD.t - 4} width={W - PAD.r - cutX} height={H - PAD.t - PAD.b + 8} fill="var(--muted)" opacity={0.6} />
         )}
         {[lo, hi].map((v) => (
-          <g key={v}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-            <text x={PAD.l - 6} y={y(v) + 3.5} textAnchor="end" fontSize={10} fill="var(--muted-foreground)">
-              {v}
-            </text>
-          </g>
+          <line key={v} x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         ))}
         <polyline
           points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
@@ -94,15 +89,25 @@ export function SetChart({
           strokeWidth={1.5}
           vectorEffect="non-scaling-stroke"
         />
-        <text x={PAD.l} y={H - 3} fontSize={10} fill="var(--muted-foreground)">
-          0:00
-        </text>
-        <text x={W - PAD.r} y={H - 3} fontSize={10} textAnchor="end" fill="var(--muted-foreground)">
-          {formatDuration(total)}
-        </text>
       </svg>
       {/* Dots as HTML so they stay round when the SVG stretches */}
-      <div className="relative -mt-24 h-24" aria-hidden="true">
+      <div className="relative -mt-24 h-24 text-[11px] tabular-nums text-[var(--muted-foreground)]" aria-hidden="true">
+        {/* Labels as HTML too, so they don't stretch with the SVG */}
+        {[lo, hi].map((v) => (
+          <span
+            key={v}
+            className="absolute -translate-y-1/2 text-right"
+            style={{ top: `${(y(v) / H) * 100}%`, right: `${100 - ((PAD.l - 6) / W) * 100}%` }}
+          >
+            {v}
+          </span>
+        ))}
+        <span className="absolute bottom-0 translate-y-1/3" style={{ left: `${(PAD.l / W) * 100}%` }}>
+          0:00
+        </span>
+        <span className="absolute bottom-0 translate-y-1/3" style={{ right: `${(PAD.r / W) * 100}%` }}>
+          {formatDuration(total)}
+        </span>
         {pts.map((p) => (
           <span
             key={p.t.id}
@@ -168,11 +173,10 @@ export function TrackPosition({
                   >
                     {formatKey(s.camelot, notation)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">
-                    {s.title}
-                    <span className="text-[var(--muted-foreground)]">
-                      {" "}
-                      · {words[transition.quality]}, {transition.label} · {pct}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{s.title}</span>
+                    <span className="block truncate text-xs text-[var(--muted-foreground)]">
+                      {words[transition.quality]} · {transition.label} · {pct}
                     </span>
                   </span>
                   {isNext ? (
@@ -229,7 +233,7 @@ export function RekordboxExport({
           type="text"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="/Users/you/Music/Friday set   or   C:\Music\Friday set"
+          placeholder="/Users/you/Music/Friday set"
           aria-label="Folder the tracks are in"
           spellCheck={false}
           className="h-9 min-w-0 flex-1 rounded-md border border-[var(--input)] bg-[var(--background)] px-2 font-mono text-sm"
@@ -239,7 +243,7 @@ export function RekordboxExport({
         </Button>
       </form>
       <p className="mt-2 text-xs text-[var(--muted-foreground)]">
-        In rekordbox: Preferences → Advanced → Database → rekordbox xml, choose the file, then find the playlist under
+        On Windows it looks like <span className="font-mono">C:\Music\Friday set</span>. In rekordbox: Preferences → Advanced → Database → rekordbox xml, choose the file, then find the playlist under
         &ldquo;rekordbox xml&rdquo; in the tree.
       </p>
     </div>
