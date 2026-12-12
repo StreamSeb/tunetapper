@@ -9,6 +9,8 @@
  * would otherwise be a hard cut there.
  */
 
+import { bpmChange } from "./set-planner"
+
 export interface PlayerTrack {
   id: string
   bpm: number
@@ -42,7 +44,7 @@ const MIX_TAIL = 10
 /** Beyond this tempo change a preview plays the incoming track as is */
 const MAX_TEMPO_SHIFT = 0.16
 
-const IDLE: PlayerState = {
+export const IDLE: PlayerState = {
   mode: "idle",
   trackId: null,
   nextId: null,
@@ -65,12 +67,14 @@ interface MixPlan {
   bStarted: boolean
 }
 
-/** Rate that brings `bpm` to `target`, allowing half/double time; 1 if too far */
+/**
+ * Playback rate that brings the incoming track to the outgoing tempo, using
+ * the same half/double-time match as the transition rating; 1 if too far
+ */
 export function tempoRatio(target: number, bpm: number): number {
   if (target <= 0 || bpm <= 0) return 1
-  const candidates = [bpm, bpm * 2, bpm / 2]
-  const best = candidates.reduce((a, b) => (Math.abs(target / b - 1) < Math.abs(target / a - 1) ? b : a))
-  const ratio = target / best
+  // bpmChange gives (matched incoming - target) / target
+  const ratio = 1 / (1 + bpmChange(target, bpm).percent / 100)
   return Math.abs(ratio - 1) > MAX_TEMPO_SHIFT ? 1 : ratio
 }
 
@@ -299,7 +303,14 @@ class SetPlayer {
     this.token++
     this.stopTimer()
     this.mix = null
-    this.decks?.forEach((d) => d.el.pause())
+    // Release the files: an object URL keeps its File alive until revoked
+    this.decks?.forEach((d) => {
+      d.el.pause()
+      if (d.url) URL.revokeObjectURL(d.url)
+      d.url = null
+      d.el.removeAttribute("src")
+      d.el.load()
+    })
     if (this.state.mode !== "idle") this.set(IDLE)
     this.setProgress(0, 0)
   }

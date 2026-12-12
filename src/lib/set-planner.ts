@@ -40,6 +40,19 @@ export interface MixRules {
 
 export const DEFAULT_RULES: MixRules = { style: "normal", tempoTolerance: 6 }
 
+export const QUALITY_WORDS: Record<"great" | "good" | "ok" | "rough", string> = {
+  great: "Smooth",
+  good: "Good",
+  ok: "Workable",
+  rough: "Rough",
+}
+
+/** "+1.4%", "−3.0%", or "±0%" for no change */
+export function formatPercent(p: number): string {
+  if (Math.abs(p) < 0.05) return "±0%"
+  return `${p > 0 ? "+" : "−"}${Math.abs(p).toFixed(1)}%`
+}
+
 export type OrderMode = "harmonic" | "energy" | "added"
 
 export type TransitionKind =
@@ -329,15 +342,6 @@ export function planSet(
   return planHarmonic(tracks, pinned, deadline, rules).map((i) => tracks[i].id)
 }
 
-export function summarizeSet(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES) {
-  const counts = { great: 0, good: 0, ok: 0, rough: 0 }
-  for (let i = 0; i + 1 < ordered.length; i++) {
-    counts[describeTransition(ordered[i], ordered[i + 1], rules).quality]++
-  }
-  const seconds = ordered.reduce((s, t) => s + t.seconds, 0)
-  return { counts, seconds, transitions: Math.max(0, ordered.length - 1) }
-}
-
 // ── Key notation ───────────────────────────────────────────────────────────
 
 /** Open Key (Traktor) puts C major / A minor at 1, where Camelot has 8 */
@@ -478,11 +482,17 @@ export function bestNext(
   rules: MixRules = DEFAULT_RULES,
   count = 3
 ): { track: PlannedTrack; transition: Transition }[] {
-  return pool
-    .filter((t) => t.id !== from.id)
-    .map((track) => ({ track, transition: describeTransition(from, track, rules) }))
-    .sort((a, b) => a.transition.cost - b.transition.cost)
-    .slice(0, count)
+  // One pass keeping the best few, rather than scoring and sorting the pool
+  const best: { track: PlannedTrack; transition: Transition }[] = []
+  for (const track of pool) {
+    if (track.id === from.id) continue
+    const transition = describeTransition(from, track, rules)
+    if (best.length === count && transition.cost >= best[count - 1].transition.cost) continue
+    best.push({ track, transition })
+    best.sort((a, b) => a.transition.cost - b.transition.cost)
+    if (best.length > count) best.pop()
+  }
+  return best
 }
 
 // ── rekordbox XML ──────────────────────────────────────────────────────────

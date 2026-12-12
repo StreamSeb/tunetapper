@@ -39,10 +39,21 @@ export const CAMELOT_KEYS: CamelotKey[] = [
 /**
  * Get a Camelot key by its code (e.g., "8A")
  */
+const BY_CODE = new Map(CAMELOT_KEYS.map((k) => [k.camelot.toLowerCase(), k]))
+
 export function getCamelotKey(code: string): CamelotKey | undefined {
-  return CAMELOT_KEYS.find(
-    (k) => k.camelot.toLowerCase() === code.toLowerCase()
-  )
+  // Map lookup: the set planner scores hundreds of thousands of key pairs
+  return BY_CODE.get(code.toLowerCase())
+}
+
+/** Background and text colour of a key, like its segment on the Camelot wheel */
+export function camelotColor(code: string): { background: string; text: string } {
+  const key = getCamelotKey(code)
+  if (!key) return { background: "var(--muted)", text: "var(--foreground)" }
+  const hue = (key.number - 1) * 30
+  return key.letter === "A"
+    ? { background: `hsl(${hue}, 72%, 40%)`, text: "#fff" }
+    : { background: `hsl(${hue}, 62%, 62%)`, text: "#000" }
 }
 
 /**

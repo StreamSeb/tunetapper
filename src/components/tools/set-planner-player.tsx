@@ -2,23 +2,16 @@
 
 import { useSyncExternalStore } from "react"
 import { Headphones, Loader2, Pause, Play, X } from "lucide-react"
-import { formatDuration, type PlannedTrack } from "@/lib/set-planner"
-import { setPlayer, type PlayerState } from "@/lib/set-planner-player"
+import { formatDuration, formatPercent, type PlannedTrack } from "@/lib/set-planner"
+import { IDLE, setPlayer } from "@/lib/set-planner-player"
 import { cn } from "@/lib/utils"
 
-const SERVER_STATE: PlayerState = {
-  mode: "idle",
-  trackId: null,
-  nextId: null,
-  playing: false,
-  loading: false,
-  error: null,
-  tempoRatio: 1,
-}
 const SERVER_PROGRESS = { position: 0, duration: 0 }
 
-export function usePlayerState() {
-  return useSyncExternalStore(setPlayer.subscribe, setPlayer.getState, () => SERVER_STATE)
+// Each button subscribes itself, so play/pause re-renders the buttons and
+// the bar, not the whole track list
+function usePlayerState() {
+  return useSyncExternalStore(setPlayer.subscribe, setPlayer.getState, () => IDLE)
 }
 
 function usePlayerProgress() {
@@ -29,14 +22,13 @@ function usePlayerProgress() {
 export function PlayButton({
   track,
   file,
-  state,
   onPlay,
 }: {
   track: PlannedTrack
   file: File | undefined
-  state: PlayerState
   onPlay: () => void
 }) {
+  const state = usePlayerState()
   const active = state.mode === "track" && state.trackId === track.id
   const playing = active && state.playing
   const label = !file
@@ -76,15 +68,14 @@ export function MixButton({
   fromId,
   toId,
   available,
-  state,
   onPreview,
 }: {
   fromId: string
   toId: string
   available: boolean
-  state: PlayerState
   onPreview: () => void
 }) {
+  const state = usePlayerState()
   const active = state.mode === "mix" && state.trackId === fromId && state.nextId === toId
   if (!available) return null
   return (
@@ -163,7 +154,7 @@ export function PlayerBar({ tracks }: { tracks: Map<string, PlannedTrack> }) {
                 ? state.error
                 : mix
                   ? matched
-                    ? `Matched to ${Math.round(b!.bpm * state.tempoRatio * 10) / 10} BPM (${state.tempoRatio > 1 ? "+" : "−"}${Math.abs((state.tempoRatio - 1) * 100).toFixed(1)}%), keylock on, not beat-aligned`
+                    ? `Matched to ${Math.round(b!.bpm * state.tempoRatio * 10) / 10} BPM (${formatPercent((state.tempoRatio - 1) * 100)}), keylock on, not beat-aligned`
                     : "Not tempo-matched: the tempos are too far apart or unknown."
                   : a?.artist || a?.fileName}
             </p>

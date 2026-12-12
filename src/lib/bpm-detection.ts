@@ -208,8 +208,10 @@ export function estimateTempoFromEnvelope(
   const prominence = mean > 1e-12 ? y1 / mean : 0
   const confidence = Math.min(99, Math.max(0, Math.round((prominence - 1) * 33)))
 
-  const alternativeBpm =
-    bpm >= 120 ? Math.round((bpm / 2) * 10) / 10 : Math.round(bpm * 2 * 10) / 10
+  return { bpm, confidence, alternativeBpm: alternativeBpmFor(bpm) }
+}
 
-  return { bpm, confidence, alternativeBpm }
+/** The half- or double-time reading shown next to a tempo */
+export function alternativeBpmFor(bpm: number): number {
+  return bpm >= 120 ? Math.round((bpm / 2) * 10) / 10 : Math.round(bpm * 2 * 10) / 10
 }

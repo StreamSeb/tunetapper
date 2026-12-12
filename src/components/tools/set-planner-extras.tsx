@@ -1,35 +1,19 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Download, Lock, LockOpen, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { getCamelotKey } from "@/lib/camelot"
+import { camelotColor } from "@/lib/camelot"
 import {
   bestNext,
   formatDuration,
   formatKey,
+  formatPercent,
+  QUALITY_WORDS,
   type KeyNotation,
   type MixRules,
   type PlannedTrack,
 } from "@/lib/set-planner"
-import { cn } from "@/lib/utils"
-
-export const SET_LENGTHS: { value: number; label: string }[] = [
-  { value: 0, label: "Full set" },
-  { value: 30, label: "30 min" },
-  { value: 60, label: "1 hour" },
-  { value: 90, label: "1.5 hours" },
-  { value: 120, label: "2 hours" },
-  { value: 180, label: "3 hours" },
-]
-
-/** Wheel colour for a key, as used by the key pills */
-function keyHue(camelot: string): string {
-  const key = getCamelotKey(camelot)
-  if (!key) return "var(--muted-foreground)"
-  const hue = (key.number - 1) * 30
-  return key.letter === "A" ? `hsl(${hue}, 72%, 40%)` : `hsl(${hue}, 62%, 55%)`
-}
 
 /**
  * Tempo across the set: one point per track at its start time, coloured by
@@ -58,12 +42,7 @@ export function SetChart({
   // Point at the middle of each track
   const x = (i: number) => PAD.l + ((starts[i] + tracks[i].seconds / 2) / total) * (W - PAD.l - PAD.r)
   const y = (bpm: number) => PAD.t + (1 - (bpm - lo) / (hi - lo)) * (H - PAD.t - PAD.b)
-  const pts = tracks.map((t, i) => (t.bpm > 0 ? { x: x(i), y: y(t.bpm), t, i } : null)).filter(Boolean) as {
-    x: number
-    y: number
-    t: PlannedTrack
-    i: number
-  }[]
+  const pts = tracks.flatMap((t, i) => (t.bpm > 0 ? [{ x: x(i), y: y(t.bpm), t, i }] : []))
   const cutX = cutoff > 0 && cutoff < total ? PAD.l + (cutoff / total) * (W - PAD.l - PAD.r) : null
 
   return (
@@ -113,7 +92,7 @@ export function SetChart({
             key={p.t.id}
             title={`${p.i + 1}. ${p.t.title} · ${formatKey(p.t.camelot, notation)} · ${p.t.bpm} BPM`}
             className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--background)]"
-            style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%`, background: keyHue(p.t.camelot) }}
+            style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%`, background: camelotColor(p.t.camelot).background }}
           />
         ))}
       </div>
@@ -144,8 +123,7 @@ export function TrackPosition({
   notation: KeyNotation
   onPlaceNext: (id: string) => void
 }) {
-  const suggestions = bestNext(track, pool, rules)
-  const words = { great: "Smooth", good: "Good", ok: "Workable", rough: "Rough" } as const
+  const suggestions = useMemo(() => bestNext(track, pool, rules), [track, pool, rules])
   return (
     <div className="mt-3 grid gap-3 border-t border-[var(--border)] pt-3 sm:grid-cols-[auto_1fr] sm:gap-6">
       <div>
@@ -164,19 +142,18 @@ export function TrackPosition({
           <ul className="mt-1.5 space-y-1">
             {suggestions.map(({ track: s, transition }) => {
               const isNext = s.id === nextId
-              const pct = `${transition.bpmPercent >= 0 ? "+" : "−"}${Math.abs(transition.bpmPercent).toFixed(1)}%`
               return (
                 <li key={s.id} className="flex items-center gap-2 text-sm">
                   <span
-                    className="inline-flex h-6 min-w-9 shrink-0 items-center justify-center rounded px-1 text-xs font-bold text-white"
-                    style={{ background: keyHue(s.camelot) }}
+                    className="inline-flex h-6 min-w-9 shrink-0 items-center justify-center rounded px-1 text-xs font-bold"
+                    style={{ background: camelotColor(s.camelot).background, color: camelotColor(s.camelot).text }}
                   >
                     {formatKey(s.camelot, notation)}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{s.title}</span>
                     <span className="block truncate text-xs text-[var(--muted-foreground)]">
-                      {words[transition.quality]} · {transition.label} · {pct}
+                      {QUALITY_WORDS[transition.quality]} · {transition.label} · {formatPercent(transition.bpmPercent)}
                     </span>
                   </span>
                   {isNext ? (
@@ -258,7 +235,7 @@ export function LockBadge({ onClick, title }: { onClick: () => void; title: stri
       onClick={onClick}
       title={title}
       aria-label={title}
-      className={cn("flex h-5 w-5 items-center justify-center rounded text-[var(--primary)] hover:bg-[var(--muted)]")}
+      className="flex h-5 w-5 items-center justify-center rounded text-[var(--primary)] hover:bg-[var(--muted)]"
     >
       <Lock className="h-3.5 w-3.5" />
     </button>
