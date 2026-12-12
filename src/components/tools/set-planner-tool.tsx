@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -80,7 +81,14 @@ const DEFAULT_PREFS: Prefs = { notation: "camelot", rules: DEFAULT_RULES }
 function loadPrefs(): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "null") as Partial<Prefs> | null
-    return { ...DEFAULT_PREFS, ...p, rules: { ...DEFAULT_RULES, ...p?.rules } }
+    // Check each value: a stale or hand-edited entry must not break scoring
+    const notation = NOTATIONS.some((n) => n.value === p?.notation) ? p!.notation! : DEFAULT_PREFS.notation
+    const style = STYLES.some((s) => s.value === p?.rules?.style) ? p!.rules!.style : DEFAULT_RULES.style
+    const tempoTolerance = TOLERANCES.some((t) => t.value === p?.rules?.tempoTolerance)
+      ? p!.rules!.tempoTolerance
+      : DEFAULT_RULES.tempoTolerance
+    const folder = typeof p?.folder === "string" ? p.folder : undefined
+    return { notation, rules: { style, tempoTolerance }, folder }
   } catch {
     return DEFAULT_PREFS
   }
@@ -175,7 +183,8 @@ function KeyPill({
   const key = getCamelotKey(track.camelot)
   const style = keyStyle(track.camelot)
   // Sparse or modal tracks score lower; flag only the genuinely unsure ones
-  const low = !track.detected && track.keyConfidence < 40
+  // A corrected key has confidence 100, so only the analysed key is flagged
+  const low = track.keyConfidence < 40
   const label = formatKey(track.camelot, notation)
   return (
     <button
@@ -301,7 +310,6 @@ function TrackEditor({
   )
 }
 
-/** Small segmented control used by the settings panel */
 /** Segmented radio control; `value` null means none is selected */
 function Segmented<T extends string | number>({
   label,
@@ -368,7 +376,7 @@ const NOTATIONS: { value: KeyNotation; label: string; hint: string }[] = [
 const STYLES: { value: MixStyle; label: string; hint: string }[] = [
   { value: "strict", label: "Strict", hint: "Only same key, ±1 and relative count as good mixes" },
   { value: "normal", label: "Normal", hint: "Classic harmonic mixing, with the odd +2 boost" },
-  { value: "adventurous", label: "Adventurous", hint: "Welcomes energy boosts: +2, diagonals and +7 semitone lifts" },
+  { value: "adventurous", label: "Adventurous", hint: "Welcomes energy boosts: +2, diagonals and +7 (a one-semitone lift)" },
 ]
 
 const TOLERANCES: { value: number; label: string; hint: string }[] = [
@@ -462,9 +470,9 @@ export function SetPlannerTool() {
 
   // ── Persist the analysed set (not the audio) for the next visit ─────────
   useEffect(() => {
-    // Saved once a batch is done, not after every analysed track
-    if (busy) return
-    try {
+    // During a batch, save at most once a second rather than after every track
+    const timer = setTimeout(() => {
+     try {
       const data: Saved = {
         tracks: addedOrder.map((id) => tracks.get(id)!).filter(Boolean),
         order,
@@ -475,9 +483,11 @@ export function SetPlannerTool() {
         lengthMin,
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch {
+     } catch {
       // Private mode / storage full: the planner still works for this visit
-    }
+     }
+    }, busy ? 1000 : 0)
+    return () => clearTimeout(timer)
   }, [busy, tracks, addedOrder, order, mode, startId, custom, locks, lengthMin])
 
   useEffect(() => {
@@ -502,7 +512,7 @@ export function SetPlannerTool() {
     if (!file) return
     const p = setPlayer.getState()
     if (p.trackId !== t.id || p.mode !== "track") analytics.setPlannerPlayed("track")
-    void setPlayer.playTrack({ id: t.id, bpm: t.bpm, file })
+    void setPlayer.playTrack({ id: t.id, bpm: t.bpm, seconds: t.seconds, file })
   }
 
   const previewMix = (a: PlannedTrack, b: PlannedTrack) => {
@@ -511,14 +521,26 @@ export function SetPlannerTool() {
     if (!fa || !fb) return
     const p = setPlayer.getState()
     if (p.trackId !== a.id || p.nextId !== b.id) analytics.setPlannerPlayed("mix")
-    void setPlayer.previewMix({ id: a.id, bpm: a.bpm, file: fa }, { id: b.id, bpm: b.bpm, file: fb })
+    void setPlayer.previewMix(
+      { id: a.id, bpm: a.bpm, seconds: a.seconds, file: fa },
+      { id: b.id, bpm: b.bpm, seconds: b.seconds, file: fb }
+    )
   }
 
   // ── Ordering ────────────────────────────────────────────────────────────
   const replan = useCallback(
-    (all: Map<string, PlannedTrack>, ids: string[], m: OrderMode, start: string | null, r: MixRules) => {
+    (
+      all: Map<string, PlannedTrack>,
+      ids: string[],
+      m: OrderMode,
+      start: string | null,
+      r: MixRules,
+      lockOverride?: Record<string, number>
+    ) => {
       // Locked tracks keep their places; the rest are planned around them
-      const lk = Object.fromEntries(Object.entries(locks).filter(([id]) => all.has(id) && ids.includes(id)))
+      const lk = Object.fromEntries(
+        Object.entries(lockOverride ?? locks).filter(([id]) => all.has(id) && ids.includes(id))
+      )
       const list = ids.map((id) => all.get(id)).filter((t): t is PlannedTrack => Boolean(t) && !(t!.id in lk))
       const next = applyLocks(planSet(list, m, start && !(start in lk) ? start : null, r), lk)
       setOrder(next)
@@ -650,12 +672,20 @@ export function SetPlannerTool() {
       const known = new Set([...addedOrder, ...queueRef.current.map((j) => j.id)])
       const fresh: Job[] = []
       const reconnected = new Map<string, File>()
+      // Tracks without audio, by name and size: a copied file gets a new date
+      const silent = new Map<string, string>()
+      for (const id of addedOrder) if (!loadedFiles.has(id)) silent.set(id.slice(0, id.lastIndexOf("|")), id)
       let dupes = 0
       for (const f of audio) {
         const id = fileId(f)
+        const match = silent.get(`${f.name}|${f.size}`)
+        if (match && tracks.has(match)) {
+          reconnected.set(match, f)
+          silent.delete(`${f.name}|${f.size}`)
+          continue
+        }
         if (known.has(id)) {
-          if (tracks.has(id) && !loadedFiles.has(id)) reconnected.set(id, f)
-          else dupes++
+          dupes++
           continue
         }
         known.add(id)
@@ -767,8 +797,12 @@ export function SetPlannerTool() {
       return next
     })
 
-  const toggleLock = (id: string, index: number) =>
-    id in locks ? unlock(id) : setLocks((lk) => ({ ...lk, [id]: index }))
+  const toggleLock = (id: string, index: number) => {
+    if (id in locks) return unlock(id)
+    // A track locked at #1 is the opener, so the "Open with" choice gives way
+    if (index === 0 && startId !== id) setStartId(null)
+    setLocks((lk) => ({ ...lk, [id]: index }))
+  }
 
   const toggleEditor = (id: string) => setEditingId((cur) => (cur === id ? null : id))
 
@@ -782,6 +816,8 @@ export function SetPlannerTool() {
   const onGripDown = (e: React.PointerEvent, index: number) => {
     if (e.button !== 0 || busy) return
     e.preventDefault()
+    // Collapse an open editor first so the rows are measured where they end up
+    if (editingId) flushSync(() => setEditingId(null))
     const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])
     const mids = rows.map((r) => {
       const b = r.getBoundingClientRect()
@@ -789,7 +825,6 @@ export function SetPlannerTool() {
     })
     dragRef.current = { from: index, to: index, startY: e.clientY + window.scrollY, mids, el: rows[index] ?? null }
     e.currentTarget.setPointerCapture(e.pointerId)
-    setEditingId(null)
     setDrag({ from: index, to: index })
   }
 
@@ -829,7 +864,13 @@ export function SetPlannerTool() {
   const remove = (id: string) => {
     const p = setPlayer.getState()
     if (p.trackId === id || p.nextId === id) setPlayer.stop()
-    unlock(id)
+    // Tracks below move up one, so their locks follow
+    const removedAt = orderedTracks.findIndex((t) => t.id === id)
+    setLocks((lk) => {
+      const next: Record<string, number> = {}
+      for (const [k, v] of Object.entries(lk)) if (k !== id) next[k] = v > removedAt ? v - 1 : v
+      return next
+    })
     setFiles((prev) => {
       const next = new Map(prev)
       next.delete(id)
@@ -855,7 +896,10 @@ export function SetPlannerTool() {
   const changeStart = (id: string) => {
     const s = id || null
     setStartId(s)
-    replan(tracks, addedOrder, mode, s, rules)
+    // The chosen opener wins over any lock on position #1 or on itself
+    const lk = s ? Object.fromEntries(Object.entries(locks).filter(([k, v]) => k !== s && v !== 0)) : locks
+    if (s) setLocks(lk)
+    replan(tracks, addedOrder, mode, s, rules, lk)
   }
 
   const changeNotation = (n: KeyNotation) => {
@@ -874,10 +918,15 @@ export function SetPlannerTool() {
 
   // ── Correcting key and tempo ────────────────────────────────────────────
   const replaceTrack = (next: PlannedTrack, field: "key" | "bpm" | "reset") => {
+    analytics.setPlannerTrackEdited(field)
+    if (busy) {
+      // Results are still arriving: update in place and re-plan when the batch ends
+      setTracks((prev) => new Map(prev).set(next.id, next))
+      return
+    }
     const all = new Map(tracks).set(next.id, next)
     setTracks(all)
-    analytics.setPlannerTrackEdited(field)
-    if (!custom && !busy) replan(all, addedOrder, mode, startId, rules)
+    if (!custom) replan(all, addedOrder, mode, startId, rules)
   }
 
   /** Apply a correction, remembering what the analysis found the first time */
@@ -1224,7 +1273,7 @@ export function SetPlannerTool() {
                     {missingAudio === orderedTracks.length
                       ? "To listen, add the same files again."
                       : `${missingAudio} track${missingAudio === 1 ? "" : "s"} can't play until you add the file again.`}{" "}
-                    They&apos;re matched by name and not re-analysed.
+                    They&apos;re matched by file name and size, and not re-analysed.
                     <button
                       type="button"
                       onClick={() => filesRef.current?.click()}
@@ -1242,12 +1291,12 @@ export function SetPlannerTool() {
                       key={t.id}
                       className={cn(
                         "relative",
-                        cutoff > 0 && i >= fitCount && "opacity-50",
+                        cutoff > 0 && i >= fitCount && "[&>:not([data-divider])]:opacity-50",
                         drag?.from === i && "z-10"
                       )}
                     >
                       {cutoff > 0 && i === fitCount && (
-                        <div className="my-2 flex items-center gap-3 text-xs font-medium text-[var(--muted-foreground)]">
+                        <div data-divider className="my-2 flex items-center gap-3 text-xs font-medium text-[var(--muted-foreground)]">
                           <span className="h-px flex-1 bg-[var(--border)]" />
                           {formatDuration(cutoff)} set ends here · {orderedTracks.length - fitCount} track
                           {orderedTracks.length - fitCount === 1 ? "" : "s"} left out of exports

@@ -90,7 +90,7 @@ function wheelSteps(a: number, b: number): number {
 const STYLE_COSTS: Record<MixStyle, { boostUp: number; diagonal: number; boostDown: number; lift: number | null; clash: number }> = {
   strict: { boostUp: 6, diagonal: 6, boostDown: 6.5, lift: null, clash: 8 },
   normal: { boostUp: 3, diagonal: 3.5, boostDown: 4, lift: null, clash: 6 },
-  // Energy boosts are the point: +2 and a +7 semitone lift score as good blends
+  // Energy boosts are the point: +2 and +7 (one semitone up) score as good blends
   adventurous: { boostUp: 2, diagonal: 2.5, boostDown: 3, lift: 2.5, clash: 6 },
 }
 
@@ -419,7 +419,8 @@ export function toCsv(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES):
       formatDuration(t.seconds),
       tr ? tr.label : "",
       tr ? `${tr.bpmPercent >= 0 ? "+" : ""}${tr.bpmPercent.toFixed(1)}%${tr.bpmHalfDouble ? " (half/double)" : ""}` : "",
-      t.keyConfidence,
+      // A corrected key reports what the analysis was sure of, not 100
+      t.detected?.keyConfidence ?? t.keyConfidence,
       t.path,
     ]
   })

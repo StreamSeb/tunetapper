@@ -117,7 +117,7 @@ export function PlayerBar({ tracks }: { tracks: Map<string, PlannedTrack> }) {
   const b = state.nextId ? tracks.get(state.nextId) : undefined
   const mix = state.mode === "mix"
   const pct = duration ? Math.min(100, (position / duration) * 100) : 0
-  const matched = mix && b && a && Math.abs(state.tempoRatio - 1) > 0.001
+  const shift = (state.tempoRatio - 1) * 100
 
   return (
     <div className="sticky bottom-3 z-20 mt-3" role="region" aria-label="Player">
@@ -153,9 +153,11 @@ export function PlayerBar({ tracks }: { tracks: Map<string, PlannedTrack> }) {
               {state.error
                 ? state.error
                 : mix
-                  ? matched
-                    ? `Matched to ${Math.round(b!.bpm * state.tempoRatio * 10) / 10} BPM (${formatPercent((state.tempoRatio - 1) * 100)}), keylock on, not beat-aligned`
-                    : "Not tempo-matched: the tempos are too far apart or unknown."
+                  ? !state.tempoMatched
+                    ? "Not tempo-matched: the tempos are too far apart or unknown."
+                    : Math.abs(shift) < 0.05
+                      ? "Same tempo, keylock on, not beat-aligned"
+                      : `Matched to ${a?.bpm} BPM (${formatPercent(shift)}), keylock on, not beat-aligned`
                   : a?.artist || a?.fileName}
             </p>
             <div className="mt-1.5 flex items-center gap-2">

@@ -36,11 +36,11 @@ export const CAMELOT_KEYS: CamelotKey[] = [
   { camelot: "12B", musical: "E", mode: "major", number: 12, letter: "B" },
 ]
 
+const BY_CODE = new Map(CAMELOT_KEYS.map((k) => [k.camelot.toLowerCase(), k]))
+
 /**
  * Get a Camelot key by its code (e.g., "8A")
  */
-const BY_CODE = new Map(CAMELOT_KEYS.map((k) => [k.camelot.toLowerCase(), k]))
-
 export function getCamelotKey(code: string): CamelotKey | undefined {
   // Map lookup: the set planner scores hundreds of thousands of key pairs
   return BY_CODE.get(code.toLowerCase())
