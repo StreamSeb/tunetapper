@@ -22,7 +22,23 @@ export interface PlannedTrack {
   bpm: number
   alternativeBpm: number
   seconds: number
+  /** What the analysis found, kept once the user corrects the key or BPM */
+  detected?: { camelot: string; musicalName: string; keyConfidence: number; bpm: number; alternativeBpm: number }
 }
+
+/** How keys are written: Camelot (8A), musical (Am) or Open Key (1m, Traktor) */
+export type KeyNotation = "camelot" | "musical" | "openkey"
+
+/** How strict the key matching is when scoring transitions */
+export type MixStyle = "strict" | "normal" | "adventurous"
+
+export interface MixRules {
+  style: MixStyle
+  /** Tempo change (percent) that still counts as an easy blend: 3, 6 or 10 */
+  tempoTolerance: number
+}
+
+export const DEFAULT_RULES: MixRules = { style: "normal", tempoTolerance: 6 }
 
 export type OrderMode = "harmonic" | "energy" | "added"
 
@@ -57,14 +73,27 @@ function wheelSteps(a: number, b: number): number {
   return d
 }
 
-export function keyRelation(fromCode: string, toCode: string): {
+/** Key costs per mixing style; "normal" is the planner's original scoring */
+const STYLE_COSTS: Record<MixStyle, { boostUp: number; diagonal: number; boostDown: number; lift: number | null; clash: number }> = {
+  strict: { boostUp: 6, diagonal: 6, boostDown: 6.5, lift: null, clash: 8 },
+  normal: { boostUp: 3, diagonal: 3.5, boostDown: 4, lift: null, clash: 6 },
+  // Energy boosts are the point: +2 and a +7 semitone lift score as good blends
+  adventurous: { boostUp: 2, diagonal: 2.5, boostDown: 3, lift: 2.5, clash: 6 },
+}
+
+export function keyRelation(
+  fromCode: string,
+  toCode: string,
+  style: MixStyle = "normal"
+): {
   kind: TransitionKind
   label: string
   cost: number
 } {
   const from = getCamelotKey(fromCode)
   const to = getCamelotKey(toCode)
-  if (!from || !to) return { kind: "clash", label: "Unknown key", cost: 6 }
+  const c = STYLE_COSTS[style]
+  if (!from || !to) return { kind: "clash", label: "Unknown key", cost: c.clash }
   const steps = wheelSteps(from.number, to.number)
   const sameLetter = from.letter === to.letter
 
@@ -72,12 +101,14 @@ export function keyRelation(fromCode: string, toCode: string): {
   if (sameLetter && Math.abs(steps) === 1)
     return { kind: "adjacent", label: steps > 0 ? "+1" : "−1", cost: 1 }
   if (!sameLetter && steps === 0) return { kind: "relative", label: "Relative", cost: 1.5 }
-  if (sameLetter && steps === 2) return { kind: "boost", label: "+2 boost", cost: 3 }
+  if (sameLetter && steps === 2) return { kind: "boost", label: "+2 boost", cost: c.boostUp }
   if (!sameLetter && Math.abs(steps) === 1)
-    return { kind: "diagonal", label: "Diagonal", cost: 3.5 }
-  if (sameLetter && steps === -2) return { kind: "boost", label: "−2", cost: 4 }
+    return { kind: "diagonal", label: "Diagonal", cost: c.diagonal }
+  if (sameLetter && steps === -2) return { kind: "boost", label: "−2", cost: c.boostDown }
+  // +7 on the wheel is one semitone up: a classic energy lift
+  if (c.lift !== null && sameLetter && steps === -5) return { kind: "boost", label: "+7 lift", cost: c.lift }
   // 7 semitones = 1 step, so anything further is a genuine clash
-  return { kind: "clash", label: "Key clash", cost: 6 + Math.abs(steps) }
+  return { kind: "clash", label: "Key clash", cost: c.clash + Math.abs(steps) }
 }
 
 // ── Tempo relationships ────────────────────────────────────────────────────
@@ -95,8 +126,9 @@ export function bpmChange(from: number, to: number): { percent: number; halfDoub
   return best
 }
 
-function bpmCost(percent: number, halfDouble: boolean): number {
-  const d = Math.abs(percent)
+function bpmCost(percent: number, halfDouble: boolean, tolerance: number): number {
+  // The curve below is tuned for a 6% tolerance; other tolerances stretch it
+  const d = (Math.abs(percent) * 6) / tolerance
   // Up to ~3% is a nudge of the pitch fader; 6-8% is still mixable;
   // beyond that the transition needs a cut, echo out or tempo ride
   let cost = d <= 3 ? d * 0.2 : d <= 8 ? 0.6 + (d - 3) * 0.45 : 2.85 + (d - 8) * 0.6
@@ -104,10 +136,10 @@ function bpmCost(percent: number, halfDouble: boolean): number {
   return cost
 }
 
-export function describeTransition(a: PlannedTrack, b: PlannedTrack): Transition {
-  const key = keyRelation(a.camelot, b.camelot)
+export function describeTransition(a: PlannedTrack, b: PlannedTrack, rules: MixRules = DEFAULT_RULES): Transition {
+  const key = keyRelation(a.camelot, b.camelot, rules.style)
   const tempo = bpmChange(a.bpm, b.bpm)
-  const cost = key.cost + bpmCost(tempo.percent, tempo.halfDouble)
+  const cost = key.cost + bpmCost(tempo.percent, tempo.halfDouble, rules.tempoTolerance)
   const quality: Transition["quality"] =
     cost <= 1.2 ? "great" : cost <= 2.6 ? "good" : cost <= 5 ? "ok" : "rough"
   return {
@@ -122,14 +154,14 @@ export function describeTransition(a: PlannedTrack, b: PlannedTrack): Transition
 
 // ── Ordering ───────────────────────────────────────────────────────────────
 
-function costMatrix(tracks: PlannedTrack[]): Float64Array[] {
+function costMatrix(tracks: PlannedTrack[], rules: MixRules): Float64Array[] {
   const n = tracks.length
   const m: Float64Array[] = []
   for (let i = 0; i < n; i++) {
     const row = new Float64Array(n)
     for (let j = 0; j < n; j++) {
       if (i === j) continue
-      row[j] = describeTransition(tracks[i], tracks[j]).cost
+      row[j] = describeTransition(tracks[i], tracks[j], rules).cost
     }
     m.push(row)
   }
@@ -209,10 +241,10 @@ function improve(order: number[], m: Float64Array[], fixedStart: boolean, deadli
 }
 
 /** Harmonic order of `tracks`; `pinned` (an index) opens the set when given */
-function planHarmonic(tracks: PlannedTrack[], pinned: number, deadline: number): number[] {
+function planHarmonic(tracks: PlannedTrack[], pinned: number, deadline: number, rules: MixRules): number[] {
   const n = tracks.length
   if (n <= 1) return tracks.map((_, i) => i)
-  const m = costMatrix(tracks)
+  const m = costMatrix(tracks, rules)
   const starts = pinned >= 0 ? [pinned] : Array.from({ length: n }, (_, i) => i)
   const budget = deadline - performance.now()
   let best: number[] = []
@@ -238,7 +270,7 @@ function planHarmonic(tracks: PlannedTrack[], pinned: number, deadline: number):
  * ordered harmonically, opening with the track that mixes best out of the
  * previous step. Tempo only ever drops within a step, by a pitch-fader nudge.
  */
-function planEnergy(tracks: PlannedTrack[], startId: string | null, deadline: number): string[] {
+function planEnergy(tracks: PlannedTrack[], startId: string | null, deadline: number, rules: MixRules): string[] {
   const pinned = startId ? tracks.find((t) => t.id === startId) : undefined
   const rest = tracks
     .filter((t) => t !== pinned)
@@ -260,14 +292,14 @@ function planEnergy(tracks: PlannedTrack[], startId: string | null, deadline: nu
     if (prev) {
       let bestCost = Infinity
       step.forEach((t, i) => {
-        const c = describeTransition(prev, t).cost
+        const c = describeTransition(prev, t, rules).cost
         if (c < bestCost) {
           bestCost = c
           open = i
         }
       })
     }
-    for (const i of planHarmonic(step, open, stepDeadline)) out.push(step[i])
+    for (const i of planHarmonic(step, open, stepDeadline, rules)) out.push(step[i])
   })
   return out.map((t) => t.id)
 }
@@ -282,6 +314,7 @@ export function planSet(
   tracks: PlannedTrack[],
   mode: OrderMode,
   startId?: string | null,
+  rules: MixRules = DEFAULT_RULES,
   budgetMs = 600
 ): string[] {
   const n = tracks.length
@@ -291,18 +324,32 @@ export function planSet(
     return tracks.some((t) => t.id === startId) ? [startId, ...rest] : rest
   }
   const deadline = performance.now() + budgetMs
-  if (mode === "energy") return planEnergy(tracks, startId ?? null, deadline)
+  if (mode === "energy") return planEnergy(tracks, startId ?? null, deadline, rules)
   const pinned = startId ? tracks.findIndex((t) => t.id === startId) : -1
-  return planHarmonic(tracks, pinned, deadline).map((i) => tracks[i].id)
+  return planHarmonic(tracks, pinned, deadline, rules).map((i) => tracks[i].id)
 }
 
-export function summarizeSet(ordered: PlannedTrack[]) {
+export function summarizeSet(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES) {
   const counts = { great: 0, good: 0, ok: 0, rough: 0 }
   for (let i = 0; i + 1 < ordered.length; i++) {
-    counts[describeTransition(ordered[i], ordered[i + 1]).quality]++
+    counts[describeTransition(ordered[i], ordered[i + 1], rules).quality]++
   }
   const seconds = ordered.reduce((s, t) => s + t.seconds, 0)
   return { counts, seconds, transitions: Math.max(0, ordered.length - 1) }
+}
+
+// ── Key notation ───────────────────────────────────────────────────────────
+
+/** Open Key (Traktor) puts C major / A minor at 1, where Camelot has 8 */
+function openKey(number: number, letter: "A" | "B"): string {
+  return `${((number + 4) % 12) + 1}${letter === "A" ? "m" : "d"}`
+}
+
+/** Write a Camelot code ("8A") in the chosen notation */
+export function formatKey(code: string, notation: KeyNotation): string {
+  const key = getCamelotKey(code)
+  if (!key || notation === "camelot") return code
+  return notation === "musical" ? key.musical : openKey(key.number, key.letter)
 }
 
 // ── Track names ────────────────────────────────────────────────────────────
@@ -342,7 +389,7 @@ function csvCell(v: string | number, untrusted: boolean): string {
 /** Columns filled from file tags or names */
 const UNTRUSTED_COLUMNS = new Set([1, 2, 10])
 
-export function toCsv(ordered: PlannedTrack[]): string {
+export function toCsv(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES): string {
   const header = [
     "#",
     "Artist",
@@ -357,7 +404,7 @@ export function toCsv(ordered: PlannedTrack[]): string {
     "File",
   ]
   const rows = ordered.map((t, i) => {
-    const tr = i > 0 ? describeTransition(ordered[i - 1], t) : null
+    const tr = i > 0 ? describeTransition(ordered[i - 1], t, rules) : null
     return [
       i + 1,
       t.artist,
@@ -390,11 +437,11 @@ export function toM3u(ordered: PlannedTrack[]): string {
   return lines.join("\n") + "\n"
 }
 
-export function toTracklist(ordered: PlannedTrack[]): string {
+export function toTracklist(ordered: PlannedTrack[], notation: KeyNotation = "camelot"): string {
   return ordered
     .map((t, i) => {
       const name = t.artist ? `${t.artist} - ${t.title}` : t.title
-      return `${i + 1}. ${name} [${t.camelot} · ${t.bpm} BPM]`
+      return `${i + 1}. ${name} [${formatKey(t.camelot, notation)} · ${t.bpm} BPM]`
     })
     .join("\n")
 }
