@@ -29,7 +29,8 @@ import { ToolSupportNote } from "@/components/support-link"
 import { analytics } from "@/lib/analytics"
 import { setPlayer } from "@/lib/set-planner-player"
 import { MixButton, PlayButton, PlayerBar } from "./set-planner-player"
-import { ARC_INFO, EnergyArcChart, LockBadge, RekordboxExport, SetChart, TrackPosition } from "./set-planner-extras"
+import { OrderControls } from "./set-planner-order"
+import { EnergyArcChart, LockBadge, RekordboxExport, SetChart, TrackPosition } from "./set-planner-extras"
 import { alternativeBpmFor } from "@/lib/bpm-detection"
 import { CAMELOT_KEYS, camelotColor, getCamelotKey } from "@/lib/camelot"
 import { readId3 } from "@/lib/id3"
@@ -518,12 +519,6 @@ function EnergyCell({ score, title, onClick }: { score: number | null; title: st
   )
 }
 
-const MODES: { value: OrderMode; label: string; short: string; hint: string }[] = [
-  { value: "harmonic", label: "Smoothest mix", short: "Smoothest", hint: "Fewest key clashes and tempo jumps" },
-  { value: "energy", label: "Build energy", short: "Build energy", hint: "Harmonic order with the tempo climbing" },
-  { value: "arc", label: "Energy arc", short: "Arc", hint: "Shapes the set's energy along a curve you pick" },
-  { value: "added", label: "As added", short: "As added", hint: "Keep your order, just show the transitions" },
-]
 
 // ── Main component ─────────────────────────────────────────────────────────
 
@@ -1317,26 +1312,15 @@ export function SetPlannerTool() {
             <Card className="mb-6">
               <CardContent className="px-3 pt-5 sm:px-6">
                 {/* Controls */}
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                  <Segmented
-                    label="Order"
-                    value={custom ? null : mode}
-                    options={MODES}
-                    onChange={changeMode}
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <OrderControls
+                    mode={mode}
+                    arc={arc}
+                    custom={custom}
                     disabled={busy}
-                    hint={custom ? "Your own order. Pick a mode to sort again." : undefined}
-                    className="w-full sm:inline-grid sm:w-auto"
+                    onMode={changeMode}
+                    onArc={changeArc}
                   />
-                  {mode === "arc" && (
-                    <Segmented
-                      label="Arc"
-                      value={custom ? null : arc}
-                      options={ARC_PRESETS.map((p) => ({ value: p, label: ARC_INFO[p].label, hint: ARC_INFO[p].hint }))}
-                      onChange={changeArc}
-                      disabled={busy}
-                      className="w-full sm:inline-grid sm:w-auto"
-                    />
-                  )}
                   <div className="flex items-end gap-2">
                   <label className="flex-1 space-y-1.5 lg:w-64 lg:flex-none">
                     <span className="block text-sm font-medium">Open with</span>
