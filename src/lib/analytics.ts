@@ -90,7 +90,7 @@ export const analytics = {
     trackEverywhere("set_planner_exported", { format, tracks })
   },
 
-  setPlannerTrackEdited: (field: "key" | "bpm" | "reset") => {
+  setPlannerTrackEdited: (field: "key" | "bpm" | "energy" | "genre" | "reset") => {
     trackEverywhere("set_planner_track_edited", { field })
   },
 
