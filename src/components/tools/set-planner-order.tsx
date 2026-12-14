@@ -7,10 +7,10 @@ import { ARC_PRESETS, type ArcPreset, type OrderMode } from "@/lib/set-planner"
 import { ARC_INFO, arcPath } from "./set-planner-extras"
 
 /**
- * Option C: the order control stays exactly as it is, and Energy arc is a
- * separate button beside it, drawn differently (outlined, with its curve).
- * It opens a shape picker with large curve cards. A "How the orders differ"
- * link explains every mode in one place.
+ * Order controls: the three classic modes keep their segmented control, and
+ * Energy arc is a separate outlined button beside it, so it reads as a
+ * different kind of ordering. It opens a picker of arc shapes drawn as
+ * curves; "How the orders differ" explains every mode in one place.
  */
 const MODES: { value: OrderMode; label: string; short: string; hint: string }[] = [
   { value: "harmonic", label: "Smoothest mix", short: "Smoothest", hint: "Fewest key clashes and tempo jumps" },
@@ -92,7 +92,9 @@ export function OrderControls({
           <svg viewBox="0 0 28 12" className="h-3 w-7" aria-hidden="true">
             <path d={arcPath(arc, 28, 12, 1.5)} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" />
           </svg>
-          Energy arc{arcOn && <span className="font-normal opacity-80">: {ARC_INFO[arc].label}</span>}
+          <span>
+            Energy arc{arcOn && <span className="font-normal opacity-80">: {ARC_INFO[arc].label}</span>}
+          </span>
           <ChevronDown className={cn("h-4 w-4 transition-transform", picker && "rotate-180")} aria-hidden="true" />
         </button>
       </div>
@@ -109,7 +111,10 @@ export function OrderControls({
       </p>
 
       {picker && (
-        <div id="arc-picker" className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-2.5 sm:p-3">
+        <div
+          id="arc-picker"
+          onKeyDown={(e) => e.key === "Escape" && setPicker(false)}
+          className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-2.5 sm:p-3">
           <p className="text-sm font-medium">Pick the shape of your set</p>
           <p className="text-xs text-[var(--muted-foreground)]">Height is energy, left to right is time.</p>
           <div role="radiogroup" aria-label="Arc shape" className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
