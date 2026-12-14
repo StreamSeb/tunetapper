@@ -114,7 +114,7 @@ export function OrderControls({
         <div
           id="arc-picker"
           onKeyDown={(e) => e.key === "Escape" && setPicker(false)}
-          className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-2.5 sm:p-3">
+          className="pt-2">
           <p className="text-sm font-medium">Pick the shape of your set</p>
           <p className="text-xs text-[var(--muted-foreground)]">Height is energy, left to right is time.</p>
           <div role="radiogroup" aria-label="Arc shape" className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -133,7 +133,7 @@ export function OrderControls({
                   }}
                   className={cn(
                     "rounded-lg border p-2 text-left transition-colors disabled:opacity-60",
-                    on ? "border-[var(--primary)] bg-[var(--background)]" : "border-[var(--border)] bg-[var(--background)]/60 hover:border-[var(--foreground)]/40"
+                    on ? "border-[var(--primary)] bg-[var(--primary)]/5" : "border-[var(--border)] hover:border-[var(--foreground)]/40"
                   )}
                 >
                   <svg viewBox="0 0 120 36" className="h-9 w-full" aria-hidden="true">
