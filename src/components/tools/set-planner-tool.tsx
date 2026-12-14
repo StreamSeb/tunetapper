@@ -638,7 +638,7 @@ export function SetPlannerTool() {
           setFailures((f) => [...f, { id: job.id, name: job.file.name, message, file: job.file }])
           setAddedOrder((ids) => ids.filter((id) => id !== job.id))
           batchRef.current.failed++
-          analytics.setPlannerTrackFailed(reason)
+          analytics.setPlannerTrackFailed(reason, job.file.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? "unknown")
         } finally {
           runningRef.current--
           setCurrent((c) => {

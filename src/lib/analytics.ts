@@ -69,16 +69,17 @@ export const analytics = {
   },
 
   // Set Planner (GA4 + Vercel)
-  setPlannerFilesAdded: (count: number, source: string) => {
-    trackEverywhere("set_planner_files_added", { count, source })
+  // Not "source": GA4 reads an event param named source as the traffic source
+  setPlannerFilesAdded: (count: number, input: string) => {
+    trackEverywhere("set_planner_files_added", { count, input })
   },
 
   setPlannerAnalysisDone: (tracks: number, failed: number, seconds: number) => {
     trackEverywhere("set_planner_analysis_done", { tracks, failed, seconds })
   },
 
-  setPlannerTrackFailed: (reason: string) => {
-    trackEvent("set_planner_track_failed", { reason })
+  setPlannerTrackFailed: (reason: string, fileType: string) => {
+    trackEverywhere("set_planner_track_failed", { reason, file_type: fileType })
   },
 
   setPlannerReordered: (mode: string) => {
