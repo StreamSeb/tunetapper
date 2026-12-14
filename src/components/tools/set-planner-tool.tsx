@@ -1312,7 +1312,7 @@ export function SetPlannerTool() {
             <Card className="mb-6">
               <CardContent className="px-3 pt-5 sm:px-6">
                 {/* Controls */}
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="flex flex-col gap-4">
                   <OrderControls
                     mode={mode}
                     arc={arc}
@@ -1322,7 +1322,7 @@ export function SetPlannerTool() {
                     onArc={changeArc}
                   />
                   <div className="flex items-end gap-2">
-                  <label className="flex-1 space-y-1.5 lg:w-64 lg:flex-none">
+                  <label className="flex-1 space-y-1.5 sm:w-80 sm:flex-none">
                     <span className="block text-sm font-medium">Open with</span>
                     <select
                       value={startId ?? ""}

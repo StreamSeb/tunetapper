@@ -83,7 +83,7 @@ export function OrderControls({
           disabled={disabled}
           onClick={() => setPicker((v) => !v)}
           className={cn(
-            "inline-flex items-center justify-center gap-2 rounded-lg border-2 px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-60",
+            "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-60",
             arcOn
               ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
               : "border-dashed border-[var(--primary)]/70 text-[var(--foreground)] hover:bg-[var(--primary)]/10"
