@@ -82,8 +82,9 @@ export const analytics = {
     trackEverywhere("set_planner_track_failed", { reason, file_type: fileType })
   },
 
-  setPlannerReordered: (mode: string) => {
-    trackEverywhere("set_planner_reordered", { mode })
+  /** `arc` is the arc preset when the mode is "arc" */
+  setPlannerReordered: (mode: string, arc?: string) => {
+    trackEverywhere("set_planner_reordered", arc ? { mode, arc } : { mode })
   },
 
   setPlannerExported: (format: string, tracks: number) => {
@@ -98,8 +99,9 @@ export const analytics = {
     trackEverywhere("set_planner_played", { kind })
   },
 
-  setPlannerSetting: (setting: string, value: string | number) => {
-    trackEverywhere("set_planner_setting", { setting, value })
+  /** `arc` is the active arc preset, when the set is ordered by an arc */
+  setPlannerSetting: (setting: string, value: string | number, arc?: string) => {
+    trackEverywhere("set_planner_setting", arc ? { setting, value, arc } : { setting, value })
   },
 
   // BPM Transition

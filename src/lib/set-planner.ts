@@ -70,7 +70,37 @@ export function formatPercent(p: number): string {
   return `${p > 0 ? "+" : "−"}${Math.abs(p).toFixed(1)}%`
 }
 
-export type OrderMode = "harmonic" | "energy" | "added"
+export type OrderMode = "harmonic" | "energy" | "arc" | "added"
+
+/** Energy shapes for the "arc" order mode */
+export type ArcPreset = "warmup" | "peak" | "journey" | "waves"
+
+export const ARC_PRESETS: ArcPreset[] = ["warmup", "peak", "journey", "waves"]
+
+const smooth = (v: number) => {
+  const x = v < 0 ? 0 : v > 1 ? 1 : v
+  return x * x * (3 - 2 * x)
+}
+
+/**
+ * Target energy (0-1) at `x`, the fraction of the set's running time.
+ * - warmup: starts low and builds slowly, never peaking hard
+ * - peak: starts fairly high, rises fast and stays up
+ * - journey: builds to a climax around 70% in, then winds down
+ * - waves: three swells, each a little higher than the last
+ */
+export function arcTarget(preset: ArcPreset, x: number): number {
+  switch (preset) {
+    case "warmup":
+      return 0.08 + 0.62 * Math.pow(Math.max(0, Math.min(1, x)), 1.2)
+    case "peak":
+      return 0.5 + 0.5 * smooth(x / 0.25)
+    case "journey":
+      return x < 0.7 ? 0.1 + 0.9 * smooth(x / 0.7) : 1 - 0.55 * smooth((x - 0.7) / 0.3)
+    case "waves":
+      return Math.min(1, 0.15 + 0.35 * x + 0.45 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (3 * x - 0.15))))
+  }
+}
 
 export type TransitionKind =
   | "same"
@@ -197,14 +227,17 @@ export function describeTransition(a: PlannedTrack, b: PlannedTrack, rules: MixR
 
 // ── Ordering ───────────────────────────────────────────────────────────────
 
-function costMatrix(tracks: PlannedTrack[], rules: MixRules): Float64Array[] {
+/** Extra cost of playing tracks[j] straight after tracks[i] */
+type ExtraCost = (i: number, j: number) => number
+
+function costMatrix(tracks: PlannedTrack[], rules: MixRules, extra?: ExtraCost): Float64Array[] {
   const n = tracks.length
   const m: Float64Array[] = []
   for (let i = 0; i < n; i++) {
     const row = new Float64Array(n)
     for (let j = 0; j < n; j++) {
       if (i === j) continue
-      row[j] = describeTransition(tracks[i], tracks[j], rules).cost
+      row[j] = describeTransition(tracks[i], tracks[j], rules).cost + (extra ? extra(i, j) : 0)
     }
     m.push(row)
   }
@@ -284,10 +317,16 @@ function improve(order: number[], m: Float64Array[], fixedStart: boolean, deadli
 }
 
 /** Harmonic order of `tracks`; `pinned` (an index) opens the set when given */
-function planHarmonic(tracks: PlannedTrack[], pinned: number, deadline: number, rules: MixRules): number[] {
+function planHarmonic(
+  tracks: PlannedTrack[],
+  pinned: number,
+  deadline: number,
+  rules: MixRules,
+  extra?: ExtraCost
+): number[] {
   const n = tracks.length
   if (n <= 1) return tracks.map((_, i) => i)
-  const m = costMatrix(tracks, rules)
+  const m = costMatrix(tracks, rules, extra)
   const starts = pinned >= 0 ? [pinned] : Array.from({ length: n }, (_, i) => i)
   const budget = deadline - performance.now()
   let best: number[] = []
@@ -348,6 +387,179 @@ function planEnergy(tracks: PlannedTrack[], startId: string | null, deadline: nu
 }
 
 /**
+ * Each track's place on the energy scale, 0-1: its energy score where there
+ * is one, else its tempo rank (old tracks without an energy reading).
+ */
+function energyLevels(tracks: PlannedTrack[]): Map<string, number> {
+  const scores = energyScores(tracks)
+  const byBpm = tracks.slice().sort((a, b) => a.bpm - b.bpm)
+  const out = new Map<string, number>()
+  byBpm.forEach((t, i) => {
+    const score = scores.get(t.id)
+    out.set(t.id, score ? (score - 1) / 9 : tracks.length > 1 ? i / (tracks.length - 1) : 0.5)
+  })
+  return out
+}
+
+/** Median tempo of a group, ignoring beatless tracks; 0 when there are none */
+function medianBpm(group: PlannedTrack[]): number {
+  const b = group.map((t) => t.bpm).filter((v) => v > 0).sort((x, y) => x - y)
+  return b.length ? b[Math.floor(b.length / 2)] : 0
+}
+
+/**
+ * Energy arc: lay a target energy curve over the set's running time, give
+ * each moment of the set the track whose energy rank matches the curve's,
+ * cut the result into segments of about five tracks, then order each segment
+ * harmonically, opening with the track that mixes best out of the previous
+ * segment. Tracks of similar energy are swapped between neighbouring
+ * segments when that keeps the tempo from jumping past the tolerance.
+ */
+function planArc(
+  tracks: PlannedTrack[],
+  startId: string | null,
+  deadline: number,
+  rules: MixRules,
+  preset: ArcPreset
+): string[] {
+  const pinned = startId ? tracks.find((t) => t.id === startId) : undefined
+  const rest = tracks.filter((t) => t !== pinned)
+  const n = rest.length
+  const level = energyLevels(tracks)
+  // A touch of tempo in the sort key: among equal energies, slower first
+  const bpms = rest.map((t) => t.bpm).filter((b) => b > 0)
+  const lo = bpms.length ? Math.min(...bpms) : 0
+  const span = bpms.length ? Math.max(...bpms) - lo || 1 : 1
+  const keyOf = (t: PlannedTrack) => level.get(t.id)! + (t.bpm > 0 ? (0.12 * (t.bpm - lo)) / span : 0)
+  const byEnergy = rest.slice().sort((a, b) => keyOf(a) - keyOf(b))
+
+  // Rank matching: the k-th lowest target slot gets the k-th lowest track.
+  // Slot times come from the running order, so a second pass uses the
+  // real track lengths instead of assuming equal ones.
+  const total = rest.reduce((s, t) => s + t.seconds, 0) + (pinned?.seconds ?? 0)
+  let order = byEnergy
+  let slotTargets: number[] = []
+  for (let pass = 0; pass < 2; pass++) {
+    let t0 = pinned?.seconds ?? 0
+    const targets = order.map((t, i) => {
+      const mid = pass === 0 || total <= 0 ? (i + 0.5) / n : (t0 + t.seconds / 2) / total
+      t0 += t.seconds
+      return { slot: i, target: arcTarget(preset, mid) }
+    })
+    slotTargets = targets.map((t) => t.target)
+    const slots = targets.sort((a, b) => a.target - b.target || a.slot - b.slot).map((s) => s.slot)
+    const next: PlannedTrack[] = new Array(n)
+    slots.forEach((slot, rank) => (next[slot] = byEnergy[rank]))
+    order = next
+  }
+
+  // Segments of about five tracks. Where the curve is flat (a plateau or the
+  // top of a peak), neighbouring segments merge into one pool that is mixed
+  // freely, so "stays up" doesn't turn into a slow climb by energy rank.
+  const k = Math.max(1, Math.min(100, Math.round(n / 5)))
+  const segments: PlannedTrack[][] = []
+  let poolLo = Infinity
+  let poolHi = -Infinity
+  for (let s = 0; s < k; s++) {
+    const a = Math.floor((s * n) / k)
+    const b = Math.floor(((s + 1) * n) / k)
+    const lo = Math.min(...slotTargets.slice(a, b))
+    const hi = Math.max(...slotTargets.slice(a, b))
+    const last = segments[segments.length - 1]
+    if (last && Math.max(hi, poolHi) - Math.min(lo, poolLo) < 0.06 && last.length + b - a <= 15) {
+      last.push(...order.slice(a, b))
+      poolLo = Math.min(lo, poolLo)
+      poolHi = Math.max(hi, poolHi)
+    } else {
+      segments.push(order.slice(a, b))
+      poolLo = lo
+      poolHi = hi
+    }
+  }
+
+  // Smooth the tempo across segment boundaries with like-for-like swaps
+  const tol = rules.tempoTolerance / 100
+  for (let s = 0; s + 1 < segments.length; s++) {
+    const a = segments[s]
+    const b = segments[s + 1]
+    for (let tries = 0; tries < 4; tries++) {
+      const ma = medianBpm(a)
+      const mb = medianBpm(b)
+      if (!ma || !mb || Math.abs(bpmChange(ma, mb).percent) / 100 <= tol) break
+      const gap = (x: PlannedTrack[], y: PlannedTrack[]) => {
+        const p = medianBpm(x)
+        const q = medianBpm(y)
+        return p && q ? Math.abs(bpmChange(p, q).percent) : 0
+      }
+      const now = gap(a, b)
+      let best: [number, number] | null = null
+      let bestGap = now
+      for (let i = 0; i < a.length; i++) {
+        for (let j = 0; j < b.length; j++) {
+          if (Math.abs(level.get(a[i].id)! - level.get(b[j].id)!) > 0.12) continue
+          const a2 = a.slice()
+          const b2 = b.slice()
+          ;[a2[i], b2[j]] = [b[j], a[i]]
+          const g = gap(a2, b2)
+          if (g + 0.5 < bestGap) {
+            bestGap = g
+            best = [i, j]
+          }
+        }
+      }
+      if (!best) break
+      const [i, j] = best
+      ;[a[i], b[j]] = [b[j], a[i]]
+    }
+  }
+
+  // Which way the curve runs through each segment: +1 rising, -1 falling
+  const directions: number[] = []
+  let t0 = pinned?.seconds ?? 0
+  for (const seg of segments) {
+    const len = seg.reduce((sum, t) => sum + t.seconds, 0)
+    const a = total > 0 ? t0 / total : 0
+    const b = total > 0 ? (t0 + len) / total : 1
+    const d = arcTarget(preset, b) - arcTarget(preset, a)
+    directions.push(Math.abs(d) < 0.03 ? 0 : Math.sign(d))
+    t0 += len
+  }
+
+  // Order each segment harmonically, with a cost for steps against the
+  // curve's direction so the energy keeps its trend inside the segment too
+  const out: PlannedTrack[] = pinned ? [pinned] : []
+  segments.forEach((seg, s) => {
+    if (seg.length === 0) return
+    const prev = out[out.length - 1]
+    const segDeadline = performance.now() + (deadline - performance.now()) / (segments.length - s)
+    let open = -1
+    if (prev) {
+      let bestCost = Infinity
+      seg.forEach((t, i) => {
+        // Prefer an opener close in energy to where the set is, then the best mix
+        const c =
+          describeTransition(prev, t, rules).cost + 4 * Math.abs(level.get(t.id)! - level.get(prev.id)!)
+        if (c < bestCost) {
+          bestCost = c
+          open = i
+        }
+      })
+    }
+    const dir = directions[s]
+    const against: ExtraCost | undefined = dir
+      ? (i, j) => 3 * Math.max(0, -dir * (level.get(seg[j].id)! - level.get(seg[i].id)!))
+      : undefined
+    for (const i of planHarmonic(seg, open, segDeadline, rules, against)) out.push(seg[i])
+  })
+  return out.map((t) => t.id)
+}
+
+/** Energy level (0-1) per track id, as the arc mode places them; for the chart */
+export function arcLevels(tracks: PlannedTrack[]): Map<string, number> {
+  return energyLevels(tracks)
+}
+
+/**
  * Return track ids in set order. `startId` pins the opening track.
  * Harmonic mode runs nearest-neighbour from every start and then local
  * search, within a time budget so a few hundred tracks still sort in well
@@ -358,7 +570,8 @@ export function planSet(
   mode: OrderMode,
   startId?: string | null,
   rules: MixRules = DEFAULT_RULES,
-  budgetMs = 600
+  budgetMs = 600,
+  arc: ArcPreset = "journey"
 ): string[] {
   const n = tracks.length
   if (n <= 2 || mode === "added") {
@@ -368,6 +581,7 @@ export function planSet(
   }
   const deadline = performance.now() + budgetMs
   if (mode === "energy") return planEnergy(tracks, startId ?? null, deadline, rules)
+  if (mode === "arc") return planArc(tracks, startId ?? null, deadline, rules, arc)
   const pinned = startId ? tracks.findIndex((t) => t.id === startId) : -1
   return planHarmonic(tracks, pinned, deadline, rules).map((i) => tracks[i].id)
 }

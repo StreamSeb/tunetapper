@@ -29,12 +29,14 @@ import { ToolSupportNote } from "@/components/support-link"
 import { analytics } from "@/lib/analytics"
 import { setPlayer } from "@/lib/set-planner-player"
 import { MixButton, PlayButton, PlayerBar } from "./set-planner-player"
-import { LockBadge, RekordboxExport, SetChart, TrackPosition } from "./set-planner-extras"
+import { ARC_INFO, EnergyArcChart, LockBadge, RekordboxExport, SetChart, TrackPosition } from "./set-planner-extras"
 import { alternativeBpmFor } from "@/lib/bpm-detection"
 import { CAMELOT_KEYS, camelotColor, getCamelotKey } from "@/lib/camelot"
 import { readId3 } from "@/lib/id3"
 import {
   applyLocks,
+  ARC_PRESETS,
+  arcLevels,
   DEFAULT_RULES,
   describeTransition,
   energyScores,
@@ -49,6 +51,7 @@ import {
   toM3u,
   toRekordboxXml,
   toTracklist,
+  type ArcPreset,
   type KeyNotation,
   type MixRules,
   type MixStyle,
@@ -118,6 +121,8 @@ interface Saved {
   locks?: Record<string, number>
   /** Target set length in minutes; 0 = no limit */
   lengthMin?: number
+  /** Energy shape for the "arc" order mode */
+  arc?: ArcPreset
 }
 
 function loadSaved(): Saved | null {
@@ -516,6 +521,7 @@ function EnergyCell({ score, title, onClick }: { score: number | null; title: st
 const MODES: { value: OrderMode; label: string; short: string; hint: string }[] = [
   { value: "harmonic", label: "Smoothest mix", short: "Smoothest", hint: "Fewest key clashes and tempo jumps" },
   { value: "energy", label: "Build energy", short: "Build energy", hint: "Harmonic order with the tempo climbing" },
+  { value: "arc", label: "Energy arc", short: "Arc", hint: "Shapes the set's energy along a curve you pick" },
   { value: "added", label: "As added", short: "As added", hint: "Keep your order, just show the transitions" },
 ]
 
@@ -530,6 +536,9 @@ export function SetPlannerTool() {
   const [addedOrder, setAddedOrder] = useState<string[]>(() => saved?.tracks.map((t) => t.id) ?? [])
   const [order, setOrder] = useState<string[]>(() => saved?.order ?? [])
   const [mode, setMode] = useState<OrderMode>(saved?.mode ?? "harmonic")
+  const [arc, setArc] = useState<ArcPreset>(() =>
+    saved?.arc && ARC_PRESETS.includes(saved.arc) ? saved.arc : "journey"
+  )
   const [startId, setStartId] = useState<string | null>(saved?.startId ?? null)
   const [custom, setCustom] = useState(saved?.custom ?? false)
   const [locks, setLocks] = useState<Record<string, number>>(() => saved?.locks ?? {})
@@ -587,6 +596,7 @@ export function SetPlannerTool() {
         custom,
         locks,
         lengthMin,
+        arc,
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
      } catch {
@@ -594,7 +604,7 @@ export function SetPlannerTool() {
      }
     }, busy ? 1000 : 0)
     return () => clearTimeout(timer)
-  }, [busy, tracks, addedOrder, order, mode, startId, custom, locks, lengthMin])
+  }, [busy, tracks, addedOrder, order, mode, startId, custom, locks, lengthMin, arc])
 
   useEffect(() => {
     try {
@@ -641,18 +651,19 @@ export function SetPlannerTool() {
       m: OrderMode,
       start: string | null,
       r: MixRules,
-      lockOverride?: Record<string, number>
+      lockOverride?: Record<string, number>,
+      arcOverride?: ArcPreset
     ) => {
       // Locked tracks keep their places; the rest are planned around them
       const lk = Object.fromEntries(
         Object.entries(lockOverride ?? locks).filter(([id]) => all.has(id) && ids.includes(id))
       )
       const list = ids.map((id) => all.get(id)).filter((t): t is PlannedTrack => Boolean(t) && !(t!.id in lk))
-      const next = applyLocks(planSet(list, m, start && !(start in lk) ? start : null, r), lk)
+      const next = applyLocks(planSet(list, m, start && !(start in lk) ? start : null, r, 600, arcOverride ?? arc), lk)
       setOrder(next)
       setCustom(false)
     },
-    [locks]
+    [locks, arc]
   )
 
   const orderedTracks = useMemo(() => {
@@ -681,6 +692,11 @@ export function SetPlannerTool() {
   // Energy 1-10, ranked across every track in the set
   const scores = useMemo(() => energyScores(orderedTracks), [orderedTracks])
   const measuredScores = useMemo(() => energyScores(orderedTracks, false), [orderedTracks])
+  // Where each track sits on the energy scale for the arc chart (tempo rank without a reading)
+  const levels = useMemo(() => arcLevels(orderedTracks), [orderedTracks])
+  const arcActive = mode === "arc" && !custom
+  /** The arc preset to report with analytics events, while an arc orders the set */
+  const arcParam = arcActive ? arc : undefined
   const genres = useMemo(
     () => [...new Set(orderedTracks.map((t) => t.genre).filter((g): g is string => Boolean(g)))].sort(),
     [orderedTracks]
@@ -1004,8 +1020,15 @@ export function SetPlannerTool() {
 
   const changeMode = (m: OrderMode) => {
     setMode(m)
-    analytics.setPlannerReordered(m)
+    analytics.setPlannerReordered(m, m === "arc" ? arc : undefined)
     replan(tracks, addedOrder, m, startId, rules)
+  }
+
+  const changeArc = (p: ArcPreset) => {
+    setArc(p)
+    setMode("arc")
+    analytics.setPlannerReordered("arc", p)
+    replan(tracks, addedOrder, "arc", startId, rules, undefined, p)
   }
 
   const changeStart = (id: string) => {
@@ -1019,14 +1042,14 @@ export function SetPlannerTool() {
 
   const changeNotation = (n: KeyNotation) => {
     setPrefs((p) => ({ ...p, notation: n }))
-    analytics.setPlannerSetting("notation", n)
+    analytics.setPlannerSetting("notation", n, arcParam)
   }
 
   const changeRules = (patch: Partial<MixRules>) => {
     const r = { ...rules, ...patch }
     setPrefs((p) => ({ ...p, rules: r }))
     const [setting, value] = Object.entries(patch)[0]
-    analytics.setPlannerSetting(setting, value)
+    analytics.setPlannerSetting(setting, value, arcParam)
     // A hand-made order stays put; only the transition verdicts change
     if (!custom) replan(tracks, addedOrder, mode, startId, r)
   }
@@ -1304,6 +1327,16 @@ export function SetPlannerTool() {
                     hint={custom ? "Your own order. Pick a mode to sort again." : undefined}
                     className="w-full sm:inline-grid sm:w-auto"
                   />
+                  {mode === "arc" && (
+                    <Segmented
+                      label="Arc"
+                      value={custom ? null : arc}
+                      options={ARC_PRESETS.map((p) => ({ value: p, label: ARC_INFO[p].label, hint: ARC_INFO[p].hint }))}
+                      onChange={changeArc}
+                      disabled={busy}
+                      className="w-full sm:inline-grid sm:w-auto"
+                    />
+                  )}
                   <div className="flex items-end gap-2">
                   <label className="flex-1 space-y-1.5 lg:w-64 lg:flex-none">
                     <span className="block text-sm font-medium">Open with</span>
@@ -1364,7 +1397,7 @@ export function SetPlannerTool() {
                       value={lengthMin}
                       onChange={(e) => {
                         setLengthMin(Number(e.target.value))
-                        analytics.setPlannerSetting("length", Number(e.target.value))
+                        analytics.setPlannerSetting("length", Number(e.target.value), arcParam)
                       }}
                       className="h-7 rounded-md border border-[var(--input)] bg-[var(--background)] px-1.5 text-sm text-[var(--foreground)]"
                     >
@@ -1385,7 +1418,19 @@ export function SetPlannerTool() {
                   )}
                 </div>
 
-                <SetChart tracks={orderedTracks} starts={starts} total={summary.seconds} cutoff={cutoff} notation={notation} />
+                {arcActive ? (
+                  <EnergyArcChart
+                    tracks={orderedTracks}
+                    starts={starts}
+                    total={summary.seconds}
+                    cutoff={cutoff}
+                    scores={scores}
+                    levels={levels}
+                    arc={arc}
+                  />
+                ) : (
+                  <SetChart tracks={orderedTracks} starts={starts} total={summary.seconds} cutoff={cutoff} notation={notation} />
+                )}
 
                 {scores.size > 0 && (
                   <p className="mt-3 text-xs text-[var(--muted-foreground)]">
