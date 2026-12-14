@@ -240,6 +240,10 @@ export default function CamelotPage() {
               <Link href="/tools/bpm-transition" className="underline hover:text-[var(--foreground)]">
                 BPM transition helper
               </Link>
+              . To put a whole folder of tracks in a harmonic order, use the{" "}
+              <Link href="/tools/set-planner" className="underline hover:text-[var(--foreground)]">
+                DJ set planner
+              </Link>
               .
             </p>
           </CardContent>

@@ -113,32 +113,103 @@ export interface DecodedAudio {
   sampleRate: number
 }
 
+/**
+ * Minimal AIFF/AIFF-C reader for uncompressed PCM (8/16/24/32-bit big-endian,
+ * "sowt" little-endian, and 32-bit float). Returns null for anything else.
+ */
+export function decodeAiffToMono(buf: ArrayBuffer): { mono: Float32Array; sampleRate: number } | null {
+  const v = new DataView(buf)
+  const tag = (o: number) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3))
+  if (buf.byteLength < 12 || tag(0) !== "FORM") return null
+  const form = tag(8)
+  if (form !== "AIFF" && form !== "AIFC") return null
+
+  let channels = 0, frames = 0, bits = 0, rate = 0
+  let codec = "NONE"
+  let dataStart = -1
+  let o = 12
+  while (o + 8 <= buf.byteLength) {
+    const id = tag(o)
+    const size = v.getUint32(o + 4)
+    const body = o + 8
+    if (id === "COMM") {
+      channels = v.getInt16(body)
+      frames = v.getUint32(body + 2)
+      bits = v.getInt16(body + 6)
+      // 80-bit IEEE extended sample rate
+      const exp = (v.getUint16(body + 8) & 0x7fff) - 16383
+      const mant = v.getUint32(body + 10) * 2 ** 32 + v.getUint32(body + 14)
+      rate = mant * 2 ** (exp - 63)
+      if (form === "AIFC" && size >= 22) codec = tag(body + 18)
+    } else if (id === "SSND") {
+      dataStart = body + 8 + v.getUint32(body)
+    }
+    o = body + size + (size & 1)
+  }
+  if (!channels || !frames || !rate || dataStart < 0) return null
+
+  const little = codec === "sowt"
+  const float = codec === "fl32" || codec === "FL32"
+  if (!float && codec !== "NONE" && !little) return null
+  const bytes = float ? 4 : Math.ceil(bits / 8)
+  if (![1, 2, 3, 4].includes(bytes)) return null
+  const n = Math.min(frames, Math.floor((buf.byteLength - dataStart) / (bytes * channels)))
+  const scale = 2 ** (bytes * 8 - 1)
+  const mono = new Float32Array(n)
+  let p = dataStart
+  for (let i = 0; i < n; i++) {
+    let sum = 0
+    for (let c = 0; c < channels; c++, p += bytes) {
+      let x: number
+      if (float) x = v.getFloat32(p, little)
+      else if (bytes === 1) x = v.getInt8(p) / scale
+      else if (bytes === 2) x = v.getInt16(p, little) / scale
+      else if (bytes === 4) x = v.getInt32(p, little) / scale
+      else {
+        const b0 = v.getUint8(p), b1 = v.getUint8(p + 1), b2 = v.getUint8(p + 2)
+        const u = little ? b0 | (b1 << 8) | (b2 << 16) : (b0 << 16) | (b1 << 8) | b2
+        x = ((u << 8) >> 8) / scale
+      }
+      sum += x
+    }
+    mono[i] = sum / channels
+  }
+  return { mono, sampleRate: rate }
+}
+
 export async function decodeToMono(file: File): Promise<DecodedAudio> {
   const arrayBuffer = await file.arrayBuffer()
   const audioCtx = new AudioContext()
 
-  let audioBuffer: AudioBuffer
+  let mono: Float32Array
+  let srcRate: number
   try {
-    audioBuffer = await audioCtx.decodeAudioData(arrayBuffer)
+    // decodeAudioData detaches the buffer it is given; keep ours for the AIFF fallback
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer.slice(0))
+    // ── 1. Mix to mono ──────────────────────────────────────────────────────
+    const nCh = audioBuffer.numberOfChannels
+    mono = new Float32Array(audioBuffer.length)
+    for (let c = 0; c < nCh; c++) {
+      const ch = audioBuffer.getChannelData(c)
+      for (let i = 0; i < mono.length; i++) mono[i] += ch[i] / nCh
+    }
+    srcRate = audioBuffer.sampleRate
   } catch {
-    await audioCtx.close()
-    throw new Error(
-      "Could not decode this file. Try MP3, WAV, FLAC, or AAC."
-    )
+    // Chrome, Edge and Firefox can't decode AIFF, a common DJ library format
+    const aiff = decodeAiffToMono(arrayBuffer)
+    if (!aiff) {
+      await audioCtx.close()
+      throw new Error(
+        "Could not decode this file. Try MP3, WAV, FLAC, AIFF, or AAC."
+      )
+    }
+    mono = aiff.mono
+    srcRate = aiff.sampleRate
   }
   await audioCtx.close()
-
-  // ── 1. Mix to mono ────────────────────────────────────────────────────────
-  const nCh = audioBuffer.numberOfChannels
-  const len = audioBuffer.length
-  const mono = new Float32Array(len)
-  for (let c = 0; c < nCh; c++) {
-    const ch = audioBuffer.getChannelData(c)
-    for (let i = 0; i < len; i++) mono[i] += ch[i] / nCh
-  }
+  const len = mono.length
 
   // ── 2. Decimate to ~11025 Hz ──────────────────────────────────────────────
-  const srcRate = audioBuffer.sampleRate
   const targetRate = 11025
   const step = Math.max(1, Math.round(srcRate / targetRate))
   const decimLen = Math.floor(len / step)

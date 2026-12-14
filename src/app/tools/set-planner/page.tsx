@@ -76,6 +76,16 @@ const faqs = [
       "Yes. Click a track's key or BPM to pick the right key from the wheel, type a tempo, or halve or double it. The set re-sorts with your correction. In Settings you can also show keys as Camelot, musical names or Open Key, and choose how strict the harmonic rules and tempo changes should be.",
   },
   {
+    question: "Is the set planner free?",
+    answer:
+      "Yes, completely. There is no account, no track limit beyond 500 per set, and no watermark on the exports. It runs in your browser, so there is nothing to install either.",
+  },
+  {
+    question: "Which audio files work?",
+    answer:
+      "MP3, WAV, FLAC, AIFF, AAC, M4A and OGG. Files bought from download stores work fine; tracks with DRM (such as old iTunes purchases) can't be decoded by a browser and are listed as failed so you can check them separately. Streaming services don't give access to their audio, so add your own files.",
+  },
+  {
     question: "Why does a key show a question mark?",
     answer:
       "The question mark means low detection confidence, usually a sparse, percussive or key-changing track. Check it by ear or open it in the key finder. Relative major and minor keys (8A and 8B, for example) are the most common mix-up, and they mix together anyway.",
@@ -171,6 +181,44 @@ export default function SetPlannerPage() {
             <Link href="/tools/camelot">Camelot wheel</Link> as a circle and
             weighs key and tempo together, so the order it gives you is one you
             can actually play from top to bottom.
+          </p>
+
+          <h2>Build a DJ Setlist from a Folder of Tracks</h2>
+          <p>
+            Most DJs start a set with a crate: the new promos, a genre folder or
+            a playlist exported from rekordbox or Serato. Turning that into a
+            setlist by hand means looking up every key and tempo, then trying
+            orders until nothing clashes. The planner does that part for you.
+            Drop the whole folder in and you get a tracklist where every track
+            is rated against the one before it, ready to play in that order or
+            to use as a starting point for your own.
+          </p>
+          <p>
+            It works for any genre with a steady tempo. House and techno sets
+            tend to stay within a few BPM and move around the wheel; drum &amp;
+            bass, dubstep and hip-hop sets often switch between half and double
+            time, which the planner recognises. Tracks without a clear beat
+            keep their key and simply get no tempo.
+          </p>
+
+          <h2>Example: A Harmonic Mixing Playlist</h2>
+          <p>
+            Here is the kind of order the planner produces for six house tracks
+            with <em>Build energy</em> selected:
+          </p>
+          <ol>
+            <li>8A, 122 BPM: the opener</li>
+            <li>8A, 123 BPM: same key, a small tempo nudge (smooth)</li>
+            <li>9A, 124 BPM: one step up the wheel (smooth)</li>
+            <li>9B, 124 BPM: relative major, a lift in mood (good)</li>
+            <li>10B, 125 BPM: one step up again (smooth)</li>
+            <li>12B, 126 BPM: an energy boost of two steps (workable, keep it short)</li>
+          </ol>
+          <p>
+            Every move is one the{" "}
+            <Link href="/camelot">Camelot key pages</Link> list as compatible,
+            and the tempo climbs by about a BPM per track, so the set rises
+            without a single hard jump.
           </p>
 
           <h2>What the Transition Ratings Mean</h2>

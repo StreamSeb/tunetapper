@@ -224,6 +224,9 @@ export default async function CamelotKeyPage({ params }: Props) {
             <Link href="/tools/bpm-transition">BPM Transition Helper</Link>
           </Button>
           <Button variant="outline" asChild>
+            <Link href="/tools/set-planner">Sort a Playlist by Key</Link>
+          </Button>
+          <Button variant="outline" asChild>
             <Link href="/guides/camelot-wheel-guide">Camelot Guide</Link>
           </Button>
         </CardContent>
@@ -255,6 +258,12 @@ export default async function CamelotKeyPage({ params }: Props) {
             for a mood change
           </li>
         </ul>
+        <p>
+          Planning a whole set rather than one transition? Drop your tracks into
+          the <Link href="/tools/set-planner">DJ set planner</Link> and it finds
+          every track&apos;s key and BPM, then sorts them into an order where
+          each one mixes into the next.
+        </p>
       </section>
 
       <script
