@@ -341,10 +341,6 @@ export function analyzeKeyFromSamples({ samples: decimated }: DecodedAudio): Key
     if (r > bestR) { bestR = r; bestRoot = root }
   }
 
-  console.log("[key] full:", PITCH_NAMES.map((n, i) => `${n}=${chromaFull[i].toFixed(3)}`).join(" "))
-  console.log("[key] treble:", PITCH_NAMES.map((n, i) => `${n}=${chromaTreble[i].toFixed(3)}`).join(" "))
-  console.log("[key] bestRoot:", PITCH_NAMES[bestRoot], bestRoot, "bestR:", bestR.toFixed(3))
-
   const rotatedTreble = [...chromaTrebleArr.slice(bestRoot), ...chromaTrebleArr.slice(0, bestRoot)]
   const rTrebleMaj = pearsonR(rotatedTreble, MAJOR_PROFILE)
   const rTrebleMin = pearsonR(rotatedTreble, MINOR_PROFILE)
