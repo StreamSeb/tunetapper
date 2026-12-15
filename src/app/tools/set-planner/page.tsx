@@ -56,9 +56,9 @@ const faqs = [
       "Yes. Export an M3U playlist and save it in the same folder as the tracks; all four apps import M3U playlists and will find the files by their relative paths. For rekordbox there is also an XML export that carries each track's key and BPM, including any you corrected. The CSV export opens in Excel, Numbers or Google Sheets if you want a printed or shared tracklist.",
   },
   {
-    question: "What do Build energy and Smoothest mix mean?",
+    question: "What do Smoothest mix, Build energy and Energy arc mean?",
     answer:
-      "Smoothest mix finds the order with the fewest key clashes and tempo jumps, wherever that starts. Build energy keeps the harmonic rules but also makes the tempo climb, starting from your slowest tracks, which suits a warm-up that builds into a peak. As added keeps your own order and only rates each transition.",
+      "Smoothest mix finds the order with the fewest key clashes and tempo jumps, wherever that starts. Build energy keeps the harmonic rules but also makes the tempo climb, starting from your slowest tracks; it looks at tempo only. Energy arc places tracks by their measured energy along a shape you pick: Warm-up climbs slowly from your calmest tracks to your strongest, Peak time gets through the calmer tracks quickly and then stays in your upper range, Journey builds to a climax about two thirds in and winds down, and Waves rises and falls three times. Within each part of the shape the planner still picks the smoothest key and tempo mixes. As added keeps your own order and only rates each transition.",
   },
   {
     question: "Can I change the order myself?",
@@ -168,8 +168,9 @@ export default function SetPlannerPage() {
             <li>
               <strong>Pick an order.</strong> <em>Smoothest mix</em> keeps every
               transition as harmonic as possible, <em>Build energy</em> also
-              makes the tempo climb, and <em>Open with</em> fixes the first
-              track.
+              makes the tempo climb, <em>Energy arc</em> shapes the set&apos;s
+              energy along a curve you pick, and <em>Open with</em> fixes the
+              first track.
             </li>
             <li>
               <strong>Fine-tune and export.</strong> Move or remove tracks, then

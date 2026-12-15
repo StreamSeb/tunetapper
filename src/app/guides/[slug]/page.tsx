@@ -1127,7 +1127,9 @@ const guideContent: Record<
             <em>Smoothest mix</em> finds the order with the fewest key clashes
             and tempo jumps. <em>Build energy</em> keeps the harmonic rules but
             makes the tempo climb from your slowest track to your fastest, which
-            suits a warm-up set. <em>Open with</em> lets you fix the first track
+            suits a warm-up set. <em>Energy arc</em> uses each track&apos;s
+            measured energy instead and follows a shape you pick (Warm-up, Peak
+            time, Journey or Waves). <em>Open with</em> lets you fix the first track
             and have the planner arrange the rest around it.
           </li>
           <li>
