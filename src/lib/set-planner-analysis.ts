@@ -6,6 +6,7 @@
 
 import { decodeToMono, analyzeKeyFromSamples } from "./key-detection"
 import { detectBpm } from "./bpm-detection"
+import { analyzeEnergy } from "./energy"
 import type { AnalyzeRequest, AnalyzeResponse } from "./set-planner.worker"
 
 export const AUDIO_EXT = /\.(mp3|wav|wave|flac|aac|ogg|oga|opus|m4a|mp4|aif|aiff|webm)$/i
@@ -84,6 +85,7 @@ export interface AnalysisResult {
   bpm: number
   alternativeBpm: number
   bpmConfidence: number
+  energyRaw: number | null
   seconds: number
 }
 
@@ -163,6 +165,7 @@ function analyseOnMainThread(req: AnalyzeRequest): AnalyzeResponse {
   try {
     const key = analyzeKeyFromSamples(req)
     const tempo = detectBpm(req)
+    const energy = analyzeEnergy(req)
     return {
       id: req.id,
       ok: true,
@@ -172,6 +175,7 @@ function analyseOnMainThread(req: AnalyzeRequest): AnalyzeResponse {
       bpm: tempo.bpm,
       alternativeBpm: tempo.alternativeBpm,
       bpmConfidence: tempo.confidence,
+      energyRaw: energy ? energy.raw : null,
     }
   } catch (err) {
     return { id: req.id, ok: false, error: err instanceof Error ? err.message : "failed" }
@@ -221,6 +225,7 @@ export class AnalysisPool {
       bpm: res.bpm > 0 && res.bpmConfidence >= 10 ? res.bpm : 0,
       alternativeBpm: res.bpm > 0 && res.bpmConfidence >= 10 ? res.alternativeBpm : 0,
       bpmConfidence: res.bpmConfidence,
+      energyRaw: res.energyRaw,
       seconds,
     }
   }

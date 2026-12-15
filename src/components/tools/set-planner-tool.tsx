@@ -37,6 +37,7 @@ import {
   applyLocks,
   DEFAULT_RULES,
   describeTransition,
+  energyScores,
   formatDuration,
   formatKey,
   parseFileName,
@@ -210,22 +211,41 @@ function KeyPill({
 function TrackEditor({
   track,
   notation,
+  energy,
+  measuredEnergy,
+  genres,
   onKey,
   onBpm,
+  onEnergy,
+  onGenre,
   onReset,
   onClose,
   children,
 }: {
   track: PlannedTrack
   notation: KeyNotation
+  /** Score shown in the list, and the one the analysis gives (null: not measured) */
+  energy: number | null
+  measuredEnergy: number | null
+  /** Genres already in the set, offered while typing */
+  genres: string[]
   onKey: (camelot: string) => void
   onBpm: (bpm: number) => void
+  onEnergy: (energy: number) => void
+  onGenre: (genre: string) => void
   onReset: () => void
   onClose: () => void
   children?: React.ReactNode
 }) {
   // What the user is typing; null shows the track's current tempo
   const [draft, setDraft] = useState<string | null>(null)
+  const [genreDraft, setGenreDraft] = useState<string | null>(null)
+  const applyGenre = () => {
+    if (genreDraft === null) return
+    const v = genreDraft.trim().slice(0, 60)
+    if (v !== (track.genre ?? "")) onGenre(v)
+    setGenreDraft(null)
+  }
   const applyBpm = () => {
     if (draft === null) return
     const v = Math.round(parseFloat(draft.replace(",", ".")) * 10) / 10
@@ -240,10 +260,12 @@ function TrackEditor({
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-medium">Key and tempo</p>
+          <p className="text-sm font-medium">Key, tempo, energy and genre</p>
           <p className="text-xs text-[var(--muted-foreground)]">
             {detected
-              ? `Detected ${formatKey(detected.camelot, notation)} · ${detected.bpm || "–"} BPM`
+              ? `Detected ${formatKey(detected.camelot, notation)} · ${detected.bpm || "–"} BPM${
+                  measuredEnergy ? ` · energy ${measuredEnergy}` : ""
+                }`
               : `Detected with ${track.keyConfidence}% key confidence. Check by ear, then fix it here.`}
           </p>
         </div>
@@ -304,6 +326,57 @@ function TrackEditor({
         >
           Mixing out of {formatKey(track.camelot, notation)}
         </Link>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end sm:gap-6">
+        <div className="min-w-0">
+          <p className="text-sm font-medium" id={`energy-${track.id}`}>
+            Energy
+          </p>
+          <div role="radiogroup" aria-labelledby={`energy-${track.id}`} className="mt-1.5 grid max-w-sm grid-cols-10 gap-1">
+            {ENERGY_LEVELS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={energy === v}
+                aria-label={`Energy ${v} of 10`}
+                onClick={() => energy !== v && onEnergy(v)}
+                className={cn(
+                  "h-8 rounded-md text-xs font-semibold tabular-nums transition-colors",
+                  energy === v
+                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                    : "border border-[var(--border)] hover:bg-[var(--muted)]"
+                )}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+            {measuredEnergy
+              ? `${ENERGY_HELP} Measured: ${measuredEnergy}.`
+              : "Not measured for this track (it was added before energy readings existed). Pick a level, or add the file again after clearing the set."}
+          </p>
+        </div>
+        <label className="block text-sm">
+          <span className="font-medium">Genre</span>
+          <input
+            type="text"
+            list="set-planner-genres"
+            value={genreDraft ?? track.genre ?? ""}
+            placeholder="e.g. Tech House"
+            maxLength={60}
+            onChange={(e) => setGenreDraft(e.target.value)}
+            onBlur={applyGenre}
+            onKeyDown={(e) => e.key === "Enter" && applyGenre()}
+            className="mt-1.5 block h-8 w-full rounded-md border border-[var(--input)] bg-[var(--background)] px-2 text-sm sm:w-48"
+          />
+          <datalist id="set-planner-genres">
+            {genres.map((g) => (
+              <option key={g} value={g} />
+            ))}
+          </datalist>
+        </label>
       </div>
       {children}
     </div>
@@ -408,6 +481,35 @@ function TransitionLine({ t, children }: { t: Transition; children?: React.React
       </span>
       {children}
     </div>
+  )
+}
+
+const ENERGY_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+const ENERGY_HELP =
+  "Energy 1-10 is relative to the tracks you loaded: loudness, drum density, bass and brightness. Edit it if it feels wrong."
+
+/** Energy score with a small level bar; opens the track editor */
+function EnergyCell({ score, title, onClick }: { score: number | null; title: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={score ? `Energy ${score} of 10. Edit key, tempo and energy` : "Energy not measured. Set it"}
+      title={score ? `Energy ${score}/10 · ${ENERGY_HELP}` : "No energy reading for this track · click to set"}
+      className="flex w-6 shrink-0 items-center justify-end gap-1 rounded-md font-mono text-sm tabular-nums hover:bg-[var(--muted)] sm:w-11 sm:px-1"
+    >
+      <span className="sr-only">{title}</span>
+      <span aria-hidden="true" className="relative hidden h-3.5 w-1 overflow-hidden rounded-full bg-[var(--muted)] sm:block">
+        {score ? (
+          <span
+            className="absolute inset-x-0 bottom-0 rounded-full bg-[var(--foreground)]/60"
+            style={{ height: `${score * 10}%` }}
+          />
+        ) : null}
+      </span>
+      <span className={score ? "" : "text-[var(--muted-foreground)]"}>{score ?? "–"}</span>
+    </button>
   )
 }
 
@@ -576,6 +678,13 @@ export function SetPlannerTool() {
     () => orderedTracks.map((t, i) => (i > 0 ? describeTransition(orderedTracks[i - 1], t, rules) : null)),
     [orderedTracks, rules]
   )
+  // Energy 1-10, ranked across every track in the set
+  const scores = useMemo(() => energyScores(orderedTracks), [orderedTracks])
+  const measuredScores = useMemo(() => energyScores(orderedTracks, false), [orderedTracks])
+  const genres = useMemo(
+    () => [...new Set(orderedTracks.map((t) => t.genre).filter((g): g is string => Boolean(g)))].sort(),
+    [orderedTracks]
+  )
   const summary = useMemo(() => {
     const counts = { great: 0, good: 0, ok: 0, rough: 0 }
     for (const tr of transitions) if (tr) counts[tr.quality]++
@@ -625,6 +734,8 @@ export function SetPlannerTool() {
             bpm: result.bpm,
             alternativeBpm: result.alternativeBpm,
             seconds: result.seconds,
+            ...(result.energyRaw !== null && { energyRaw: result.energyRaw }),
+            ...((tags as { genre?: string }).genre && { genre: (tags as { genre?: string }).genre }),
           }
           setTracks((prev) => new Map(prev).set(job.id, track))
           setFiles((prev) => new Map(prev).set(job.id, job.file))
@@ -921,7 +1032,7 @@ export function SetPlannerTool() {
   }
 
   // ── Correcting key and tempo ────────────────────────────────────────────
-  const replaceTrack = (next: PlannedTrack, field: "key" | "bpm" | "reset") => {
+  const replaceTrack = (next: PlannedTrack, field: "key" | "bpm" | "energy" | "genre" | "reset") => {
     analytics.setPlannerTrackEdited(field)
     if (busy) {
       // Results are still arriving: update in place and re-plan when the batch ends
@@ -934,9 +1045,9 @@ export function SetPlannerTool() {
   }
 
   /** Apply a correction, remembering what the analysis found the first time */
-  const correctTrack = (t: PlannedTrack, patch: Partial<PlannedTrack>, field: "key" | "bpm") => {
-    const { camelot, musicalName, keyConfidence, bpm, alternativeBpm } = t
-    const detected = t.detected ?? { camelot, musicalName, keyConfidence, bpm, alternativeBpm }
+  const correctTrack = (t: PlannedTrack, patch: Partial<PlannedTrack>, field: "key" | "bpm" | "energy" | "genre") => {
+    const { camelot, musicalName, keyConfidence, bpm, alternativeBpm, energy, genre } = t
+    const detected = t.detected ?? { camelot, musicalName, keyConfidence, bpm, alternativeBpm, energy, genre }
     replaceTrack({ ...t, ...patch, detected }, field)
   }
 
@@ -944,6 +1055,10 @@ export function SetPlannerTool() {
     correctTrack(t, { camelot, musicalName: getCamelotKey(camelot)?.musical ?? camelot, keyConfidence: 100 }, "key")
 
   const setBpm = (t: PlannedTrack, bpm: number) => correctTrack(t, { bpm, alternativeBpm: alternativeBpmFor(bpm) }, "bpm")
+
+  const setEnergy = (t: PlannedTrack, energy: number) => correctTrack(t, { energy }, "energy")
+
+  const setGenre = (t: PlannedTrack, genre: string) => correctTrack(t, { genre: genre || undefined }, "genre")
 
   const resetTrack = (t: PlannedTrack) => {
     if (!t.detected) return
@@ -954,7 +1069,7 @@ export function SetPlannerTool() {
   // ── Export ──────────────────────────────────────────────────────────────
   const stamp = () => new Date().toISOString().slice(0, 10)
   const exportCsv = () => {
-    download(`dj-set-${stamp()}.csv`, toCsv(exportTracks, rules), "text/csv;charset=utf-8")
+    download(`dj-set-${stamp()}.csv`, toCsv(exportTracks, rules, scores), "text/csv;charset=utf-8")
     analytics.setPlannerExported("csv", exportTracks.length)
   }
   const exportM3u = () => {
@@ -969,7 +1084,7 @@ export function SetPlannerTool() {
   }
   const copyList = async () => {
     try {
-      await navigator.clipboard.writeText(toTracklist(exportTracks, notation))
+      await navigator.clipboard.writeText(toTracklist(exportTracks, notation, scores))
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
       analytics.setPlannerExported("clipboard", exportTracks.length)
@@ -1272,6 +1387,16 @@ export function SetPlannerTool() {
 
                 <SetChart tracks={orderedTracks} starts={starts} total={summary.seconds} cutoff={cutoff} notation={notation} />
 
+                {scores.size > 0 && (
+                  <p className="mt-3 text-xs text-[var(--muted-foreground)]">
+                    <span className="font-medium text-[var(--foreground)]">Energy</span> (the number after the BPM): 1-10,
+                    relative to the tracks you loaded: loudness, drum density, bass and brightness. Click it to change it if it
+                    feels wrong.
+                    {scores.size < orderedTracks.length &&
+                      ` ${orderedTracks.length - scores.size} track${orderedTracks.length - scores.size === 1 ? " was" : "s were"} added before energy was measured and show –.`}
+                  </p>
+                )}
+
                 {missingAudio > 0 && !busy && (
                   <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted-foreground)]">
                     <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1368,6 +1493,7 @@ export function SetPlannerTool() {
                             </span>
                             {" · "}
                             {t.artist || t.fileName}
+                            {t.genre && <span className="hidden sm:inline"> · {t.genre}</span>}
                             {t.id in locks && <span className="sm:hidden"> · locked</span>}
                           </p>
                         </div>
@@ -1380,6 +1506,11 @@ export function SetPlannerTool() {
                         >
                           {t.bpm || "–"}
                         </button>
+                        <EnergyCell
+                          score={scores.get(t.id) ?? null}
+                          title={t.title}
+                          onClick={() => toggleEditor(t.id)}
+                        />
                         <span className="hidden w-12 shrink-0 text-right text-sm tabular-nums text-[var(--muted-foreground)] sm:block">
                           {formatDuration(t.seconds)}
                         </span>
@@ -1407,6 +1538,11 @@ export function SetPlannerTool() {
                           notation={notation}
                           onKey={(k) => setKey(t, k)}
                           onBpm={(b) => setBpm(t, b)}
+                          energy={scores.get(t.id) ?? null}
+                          measuredEnergy={measuredScores.get(t.id) ?? null}
+                          genres={genres}
+                          onEnergy={(v) => setEnergy(t, v)}
+                          onGenre={(g) => setGenre(t, g)}
                           onReset={() => resetTrack(t)}
                           onClose={() => setEditingId(null)}
                         >

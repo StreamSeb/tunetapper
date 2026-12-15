@@ -22,8 +22,25 @@ export interface PlannedTrack {
   bpm: number
   alternativeBpm: number
   seconds: number
-  /** What the analysis found, kept once the user corrects the key or BPM */
-  detected?: { camelot: string; musicalName: string; keyConfidence: number; bpm: number; alternativeBpm: number }
+  /**
+   * Energy reading from the analysis (roughly 0-1, only comparable between
+   * tracks). Missing on tracks saved before energy was measured.
+   */
+  energyRaw?: number
+  /** Energy score 1-10 set by the user; wins over the score from energyRaw */
+  energy?: number
+  /** From the file's genre tag, or typed in by the user */
+  genre?: string
+  /** What the track was before the user's first correction, for "Use detected" */
+  detected?: {
+    camelot: string
+    musicalName: string
+    keyConfidence: number
+    bpm: number
+    alternativeBpm: number
+    energy?: number
+    genre?: string
+  }
 }
 
 /** How keys are written: Camelot (8A), musical (Am) or Open Key (1m, Traktor) */
@@ -71,7 +88,7 @@ export interface Transition {
   bpmPercent: number
   /** True when the best tempo match is half or double time */
   bpmHalfDouble: boolean
-  /** Lower is smoother */
+  /** Lower is smoother; used for ordering, with unsure keys weighted down */
   cost: number
   /** Overall verdict used for colour */
   quality: "great" | "good" | "ok" | "rough"
@@ -139,6 +156,16 @@ export function bpmChange(from: number, to: number): { percent: number; halfDoub
   return best
 }
 
+/**
+ * How much the key part of a transition counts. A key the analysis was
+ * unsure of (under 40% confidence, the "?" in the list) may well be wrong,
+ * so a clash with it is penalised less; corrected keys count fully.
+ */
+function keyWeight(a: PlannedTrack, b: PlannedTrack): number {
+  const conf = Math.min(a.keyConfidence, b.keyConfidence)
+  return conf >= 40 ? 1 : 0.4 + (0.6 * Math.max(0, conf)) / 40
+}
+
 function bpmCost(percent: number, halfDouble: boolean, tolerance: number): number {
   // The curve below is tuned for a 6% tolerance; other tolerances stretch it
   const d = (Math.abs(percent) * 6) / tolerance
@@ -152,9 +179,12 @@ function bpmCost(percent: number, halfDouble: boolean, tolerance: number): numbe
 export function describeTransition(a: PlannedTrack, b: PlannedTrack, rules: MixRules = DEFAULT_RULES): Transition {
   const key = keyRelation(a.camelot, b.camelot, rules.style)
   const tempo = bpmChange(a.bpm, b.bpm)
-  const cost = key.cost + bpmCost(tempo.percent, tempo.halfDouble, rules.tempoTolerance)
+  const tempoCost = bpmCost(tempo.percent, tempo.halfDouble, rules.tempoTolerance)
+  // Ordering trusts unsure keys less; the verdict shown still reads the keys as detected
+  const cost = key.cost * keyWeight(a, b) + tempoCost
+  const shown = key.cost + tempoCost
   const quality: Transition["quality"] =
-    cost <= 1.2 ? "great" : cost <= 2.6 ? "good" : cost <= 5 ? "ok" : "rough"
+    shown <= 1.2 ? "great" : shown <= 2.6 ? "good" : shown <= 5 ? "ok" : "rough"
   return {
     kind: key.kind,
     label: key.label,
@@ -342,6 +372,38 @@ export function planSet(
   return planHarmonic(tracks, pinned, deadline, rules).map((i) => tracks[i].id)
 }
 
+// ── Energy ─────────────────────────────────────────────────────────────────
+
+/**
+ * Energy score 1-10 for every track that has one, by track id. Measured
+ * energy is ranked against the other tracks loaded (a percentile), so the
+ * calmest track in the crate scores 1 and the hardest 10 whatever the genre;
+ * with fewer than three measured tracks there is nothing to rank against and
+ * the raw reading is scaled instead. A score the user picked wins, unless
+ * `withEdits` is false (to show what was measured).
+ */
+export function energyScores(tracks: PlannedTrack[], withEdits = true): Map<string, number> {
+  const out = new Map<string, number>()
+  const measured = tracks.filter((t) => typeof t.energyRaw === "number")
+  const sorted = measured.map((t) => t.energyRaw!).sort((a, b) => a - b)
+  const n = sorted.length
+  for (const t of measured) {
+    let score: number
+    if (n < 3) score = 1 + Math.round(9 * Math.min(1, Math.max(0, t.energyRaw!)))
+    else {
+      // Average rank of equal values, 0..n-1
+      let lo = 0
+      while (sorted[lo] < t.energyRaw!) lo++
+      let hi = lo
+      while (hi + 1 < n && sorted[hi + 1] === t.energyRaw!) hi++
+      score = 1 + Math.round((9 * (lo + hi)) / 2 / (n - 1))
+    }
+    out.set(t.id, score)
+  }
+  if (withEdits) for (const t of tracks) if (typeof t.energy === "number") out.set(t.id, t.energy)
+  return out
+}
+
 // ── Key notation ───────────────────────────────────────────────────────────
 
 /** Open Key (Traktor) puts C major / A minor at 1, where Camelot has 8 */
@@ -391,16 +453,23 @@ function csvCell(v: string | number, untrusted: boolean): string {
 }
 
 /** Columns filled from file tags or names */
-const UNTRUSTED_COLUMNS = new Set([1, 2, 10])
+const UNTRUSTED_COLUMNS = new Set([1, 2, 3, 12])
 
-export function toCsv(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES): string {
+/** `scores` are the energy scores from energyScores(), across the whole set */
+export function toCsv(
+  ordered: PlannedTrack[],
+  rules: MixRules = DEFAULT_RULES,
+  scores: Map<string, number> = energyScores(ordered)
+): string {
   const header = [
     "#",
     "Artist",
     "Title",
+    "Genre",
     "Camelot",
     "Key",
     "BPM",
+    "Energy",
     "Length",
     "Transition in",
     "Tempo change in",
@@ -413,9 +482,11 @@ export function toCsv(ordered: PlannedTrack[], rules: MixRules = DEFAULT_RULES):
       i + 1,
       t.artist,
       t.title,
+      t.genre ?? "",
       t.camelot,
       t.musicalName,
       t.bpm || "",
+      scores.get(t.id) ?? "",
       formatDuration(t.seconds),
       tr ? tr.label : "",
       tr ? `${tr.bpmPercent >= 0 ? "+" : ""}${tr.bpmPercent.toFixed(1)}%${tr.bpmHalfDouble ? " (half/double)" : ""}` : "",
@@ -442,11 +513,16 @@ export function toM3u(ordered: PlannedTrack[]): string {
   return lines.join("\n") + "\n"
 }
 
-export function toTracklist(ordered: PlannedTrack[], notation: KeyNotation = "camelot"): string {
+export function toTracklist(
+  ordered: PlannedTrack[],
+  notation: KeyNotation = "camelot",
+  scores: Map<string, number> = energyScores(ordered)
+): string {
   return ordered
     .map((t, i) => {
       const name = t.artist ? `${t.artist} - ${t.title}` : t.title
-      return `${i + 1}. ${name} [${formatKey(t.camelot, notation)} · ${t.bpm} BPM]`
+      const energy = scores.get(t.id)
+      return `${i + 1}. ${name} [${formatKey(t.camelot, notation)} · ${t.bpm} BPM${energy ? ` · energy ${energy}` : ""}]`
     })
     .join("\n")
 }
@@ -551,6 +627,7 @@ export function toRekordboxXml(ordered: PlannedTrack[], folder: string, playlist
       ["TrackID", i + 1],
       ["Name", t.title],
       ["Artist", t.artist],
+      ["Genre", t.genre ?? ""],
       ["Kind", KINDS[ext] ?? "Audio File"],
       ["TotalTime", Math.round(t.seconds)],
       ["AverageBpm", t.bpm ? t.bpm.toFixed(2) : "0.00"],

@@ -38,7 +38,7 @@ const faqs = [
   {
     question: "How does the set planner decide the order?",
     answer:
-      "It scores every possible pair of tracks. Mixing into the same Camelot key or one step around the wheel scores best, the relative major or minor next, then energy boosts (+2), and clashing keys worst. Tempo jumps add to the score: a nudge of a few percent is free, a big jump costs a lot. The planner then searches for the order with the lowest total, so the set flows from one compatible track to the next.",
+      "It scores every possible pair of tracks. Mixing into the same Camelot key or one step around the wheel scores best, the relative major or minor next, then energy boosts (+2), and clashing keys worst. Tempo jumps add to the score: a nudge of a few percent is free, a big jump costs a lot. The planner then searches for the order with the lowest total, so the set flows from one compatible track to the next. Keys the analysis was unsure of (marked with a question mark) count for less, so one doubtful key can't push a track to the wrong end of the set.",
   },
   {
     question: "Are my tracks uploaded anywhere?",
@@ -73,7 +73,12 @@ const faqs = [
   {
     question: "Can I fix a wrong key or BPM?",
     answer:
-      "Yes. Click a track's key or BPM to pick the right key from the wheel, type a tempo, or halve or double it. The set re-sorts with your correction. In Settings you can also show keys as Camelot, musical names or Open Key, and choose how strict the harmonic rules and tempo changes should be.",
+      "Yes. Click a track's key, BPM or energy to pick the right key from the wheel, type a tempo, halve or double it, set the energy level or fill in a genre. The set re-sorts with your correction. In Settings you can also show keys as Camelot, musical names or Open Key, and choose how strict the harmonic rules and tempo changes should be.",
+  },
+  {
+    question: "What does the energy number mean?",
+    answer:
+      "Each track gets an energy score from 1 to 10, measured over the main part of the track (the intro and outro are skipped). It combines loudness, how many drum hits there are and how hard they hit, how much bass there is and how bright the sound is. The score is relative to the tracks you loaded: the calmest one in your set is a 1 and the hardest a 10, so a 6 in a techno crate and a 6 in a lounge crate mean different things. It is an estimate, so click it and pick another level when it feels wrong; the planner remembers your choice. Genre comes from the MP3's genre tag when there is one, and you can type it in for other files.",
   },
   {
     question: "Is the set planner free?",

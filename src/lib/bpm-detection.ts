@@ -31,8 +31,9 @@ const MIN_BPM = 60
 const MAX_BPM = 200
 
 // In-place radix-2 FFT (duplicated from key-detection to keep both modules
-// dependency-free; 25 lines is cheaper than a shared-module reshuffle)
-function fft(re: Float32Array, im: Float32Array): void {
+// dependency-free; 25 lines is cheaper than a shared-module reshuffle).
+// Also used by the set planner's energy analysis.
+export function fft(re: Float32Array, im: Float32Array): void {
   const n = re.length
   let j = 0
   for (let i = 1; i < n; i++) {
